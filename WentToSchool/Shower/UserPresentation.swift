@@ -4,7 +4,7 @@ import Combine
 @MainActor
 final class UserPresentation: ObservableObject {
     enum Page: String, Identifiable {
-        case background, log
+        case log
         var id: String { rawValue }
     }
     /// 只保留仍在使用的表单：换手机号 / 改密码。

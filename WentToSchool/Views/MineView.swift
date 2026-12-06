@@ -474,7 +474,6 @@ private struct AccountManagementView: View {
 
 private struct DetailedSettingsView: View {
     @EnvironmentObject private var model: AppModel
-    @EnvironmentObject private var presentation: UserPresentation
     @Environment(\.appColors) private var colors
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -485,7 +484,6 @@ private struct DetailedSettingsView: View {
     @State private var trendEnabled = Prefs.trendEnabled
     @State private var liveActivityEnabled = Prefs.liveActivityEnabled
     @State private var notifyDetailExpanded = false
-    @State private var backgroundExpanded = false
 
     var body: some View {
         List {
@@ -521,20 +519,6 @@ private struct DetailedSettingsView: View {
 
             Toggle("显示洗浴消费趋势", isOn: $trendEnabled)
                 .onChange(of: trendEnabled) { _, v in Prefs.trendEnabled = v }
-
-            DisclosureGroup("洗浴背景装扮", isExpanded: $backgroundExpanded) {
-                Button {
-                    presentation.page = .background
-                } label: {
-                    HStack {
-                        Text("更换背景图片")
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-            }
         }
     }
 

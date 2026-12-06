@@ -21,7 +21,6 @@ struct MainRootView: View {
     @StateObject private var scanner = BLEScanner()
     @StateObject private var deduct = DeductService()
     @StateObject private var kickWatch = KickWatch()
-    @ObservedObject private var backgrounds = BackgroundStore.shared
     @ObservedObject private var notifications = AppNotifications.shared
     @ObservedObject private var widgets = WidgetBridge.shared
 
@@ -37,7 +36,7 @@ struct MainRootView: View {
     }
 
     private var colors: AppColorSet {
-        backgrounds.colors(isDark ? .dark : .light)
+        isDark ? .dark : .light
     }
 
     private var showerMinimized: Bool {
@@ -48,7 +47,7 @@ struct MainRootView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             if let order = flow.activeOrder, !showerMinimized {
-                AppBackground(scope: .shower)
+                colors.background.ignoresSafeArea()
                 ShowerScreenView(
                     emoji: order.device.typeEmoji,
                     statusText: order.device.statusText,
@@ -116,15 +115,6 @@ struct MainRootView: View {
             .environment(\.isDarkMode, isDark)
             .preferredColorScheme(academic.appearance.colorScheme)
             .presentationDragIndicator(.visible)
-        }
-        .fullScreenCover(item: Binding(
-            get: { userPresentation.page == .background ? .background : nil },
-            set: { userPresentation.page = $0 }
-        )) { _ in
-            CustomBackgroundView(onBack: { userPresentation.page = nil })
-                .environment(\.appColors, colors)
-                .environment(\.isDarkMode, isDark)
-                .preferredColorScheme(academic.appearance.colorScheme)
         }
         .overlay { flowDialogs }
         .modifier(ShowerDialogsModifier(flow: flow))

@@ -62,7 +62,6 @@
 		7643042D51EDD2D7779A9E57 /* JwxtGradesParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10FCF602D5A3A07C3B3892E /* JwxtGradesParser.swift */; };
 		7776C52063347A919050B650 /* DeviceAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 683791ED8DAF76E3A51E605A /* DeviceAddress.swift */; };
 		787A20DAB1AA966946D4C5ED /* AcademicModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D5E0025550A2385F967A6C4 /* AcademicModel.swift */; };
-		7F670E15469AA767E38B13E6 /* CustomBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1D2C62F5C88857086AAECCD /* CustomBackgroundView.swift */; };
 		80AAB4C65F5BB7E9969116A3 /* SessionWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CCA88B13F103B95DED05E88 /* SessionWork.swift */; };
 		82343F4F3E7D20CF4F745051 /* UIDeviceInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ECE4D7AEDB05605A3EF0A3C /* UIDeviceInfo.swift */; };
 		85CF869E7A89F71C53498128 /* Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3662112689CD9C255FD1C7BE /* Session.swift */; };
@@ -225,7 +224,6 @@
 		CE20E7883CB8B8589105952D /* KickWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KickWatch.swift; sourceTree = "<group>"; };
 		CF18E43EFCB3C231086033BF /* ShowerScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowerScreenView.swift; sourceTree = "<group>"; };
 		CF7B8E62CAEAF85CD998F68C /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
-		D1D2C62F5C88857086AAECCD /* CustomBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomBackgroundView.swift; sourceTree = "<group>"; };
 		DE35B6440989DB880FF14E48 /* MainRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainRootView.swift; sourceTree = "<group>"; };
 		E649655A6164FC987D3588B0 /* ShowerActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowerActivityManager.swift; sourceTree = "<group>"; };
 		E6E73CCD702BB5AB305BB036 /* LogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogView.swift; sourceTree = "<group>"; };
@@ -322,7 +320,6 @@
 				50C383E0873F112CEF8BB381 /* CloudShower.swift */,
 				154A09C2CEF7D773A398E7BE /* ColorContrastPolicy.swift */,
 				2591AF9CF2B10D5BA5EF6BB4 /* Components.swift */,
-				D1D2C62F5C88857086AAECCD /* CustomBackgroundView.swift */,
 				1A23C9C8DC3F133E25BDF75B /* DeductService.swift */,
 				683791ED8DAF76E3A51E605A /* DeviceAddress.swift */,
 				23A3CE5B6690417264A0DE2C /* DeviceControlPolicy.swift */,
@@ -531,7 +528,6 @@
 				EE286188876C6E4A139500ED /* Components.swift in Sources */,
 				60F97850E2D8B940B0D770E6 /* ConsumptionCachePolicy.swift in Sources */,
 				34570DD84C4E6E8E3F436D44 /* CourseWidgetSnapshot.swift in Sources */,
-				7F670E15469AA767E38B13E6 /* CustomBackgroundView.swift in Sources */,
 				728AA9EE70EE497DDC738D8D /* DeductService.swift in Sources */,
 				7776C52063347A919050B650 /* DeviceAddress.swift in Sources */,
 				22980980938DA21463EA7E66 /* DeviceControlPolicy.swift in Sources */,
