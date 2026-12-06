@@ -112,6 +112,9 @@ struct MainRootView: View {
                         }
                     }
             }
+            .environment(\.appColors, colors)
+            .environment(\.isDarkMode, isDark)
+            .preferredColorScheme(academic.appearance.colorScheme)
             .presentationDragIndicator(.visible)
         }
         .fullScreenCover(item: Binding(
@@ -119,6 +122,9 @@ struct MainRootView: View {
             set: { userPresentation.page = $0 }
         )) { _ in
             CustomBackgroundView(onBack: { userPresentation.page = nil })
+                .environment(\.appColors, colors)
+                .environment(\.isDarkMode, isDark)
+                .preferredColorScheme(academic.appearance.colorScheme)
         }
         .overlay { flowDialogs }
         .modifier(ShowerDialogsModifier(flow: flow))
@@ -152,6 +158,7 @@ struct MainRootView: View {
             consumeWidgetNavigation: consumeWidgetNavigation,
             processWidgetCommand: processWidgetCommand,
             processNotificationActions: processNotificationActions,
+            openActiveShowerFromLiveActivity: openActiveShowerFromLiveActivity,
             setMinimized: { showerMinimized = $0 }
         ))
     }
@@ -302,6 +309,22 @@ struct MainRootView: View {
         flow.toast = "已收起用水界面，用水仍在继续"
     }
 
+    @MainActor
+    private func openActiveShowerFromLiveActivity() async {
+        guard widgets.shouldOpenActiveShower else { return }
+        widgets.shouldOpenActiveShower = false
+        userPresentation.page = nil
+        userPresentation.dialog = nil
+        if flow.activeOrder != nil {
+            flow.setUsePageVisible(true, reason: "实时活动返回")
+        } else if let record = flow.restoredOrders.first {
+            await flow.resume(record: record)
+            if flow.activeOrder != nil {
+                flow.setUsePageVisible(true, reason: "实时活动恢复订单")
+            }
+        }
+    }
+
     @ViewBuilder
     private var flowDialogs: some View {
         ZStack {
@@ -380,6 +403,7 @@ private struct ShowerLifecycleModifier: ViewModifier {
     let consumeWidgetNavigation: () -> Bool
     let processWidgetCommand: () async -> Void
     let processNotificationActions: () async -> Void
+    let openActiveShowerFromLiveActivity: () async -> Void
     let setMinimized: (Bool) -> Void
 
     func body(content: Content) -> some View {
@@ -414,6 +438,7 @@ private struct ShowerLifecycleModifier: ViewModifier {
                 if phase != .active { flow.stopOrderWatch() }
                 guard phase == .active, session.isLoggedIn else { return }
                 Task {
+                    await openActiveShowerFromLiveActivity()
                     await processWidgetCommand()
                     await processNotificationActions()
                     await AppNotifications.shared.refreshAuthorization()
@@ -426,6 +451,7 @@ private struct ShowerLifecycleModifier: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 guard session.isLoggedIn else { return }
                 Task {
+                    await openActiveShowerFromLiveActivity()
                     await processWidgetCommand()
                     await processNotificationActions()
                 }
@@ -441,6 +467,7 @@ private struct ShowerLifecycleModifier: ViewModifier {
                 consumeWidgetNavigation: consumeWidgetNavigation,
                 processWidgetCommand: processWidgetCommand,
                 processNotificationActions: processNotificationActions,
+                openActiveShowerFromLiveActivity: openActiveShowerFromLiveActivity,
                 setMinimized: setMinimized
             ))
     }
@@ -458,10 +485,15 @@ private struct ShowerSyncModifier: ViewModifier {
     let consumeWidgetNavigation: () -> Bool
     let processWidgetCommand: () async -> Void
     let processNotificationActions: () async -> Void
+    let openActiveShowerFromLiveActivity: () async -> Void
     let setMinimized: (Bool) -> Void
 
     func body(content: Content) -> some View {
         content
+            .onChange(of: widgets.shouldOpenActiveShower) { _, shouldOpen in
+                guard shouldOpen else { return }
+                Task { await openActiveShowerFromLiveActivity() }
+            }
             .onChange(of: notifications.actions) { _, _ in
                 guard session.isLoggedIn else { return }
                 Task { await processNotificationActions() }

@@ -105,11 +105,11 @@ struct LinYuToast: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // 和 Android 一样用 app_logo（`R.drawable.app_logo`，32dp）
-            Image("LoginLogo")
+            Image("AppLogo")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 32, height: 32)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             // ⚠️ 必须单行：多行会把气泡撑成方块，弹出位置也跟着跳
             Text(message)

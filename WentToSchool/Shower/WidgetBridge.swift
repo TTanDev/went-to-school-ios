@@ -9,6 +9,7 @@ import WidgetKit
     @Published private(set) var command: WidgetCommand?
     @Published var pendingDeviceSN: String?
     @Published var pendingBillID: String?
+    @Published var shouldOpenActiveShower = false
     @Published private(set) var operationMessage: String?
     private var acceptedSnapshot: WidgetSnapshot?
     private var handling = false
@@ -20,6 +21,11 @@ import WidgetKit
     private var delivery = WidgetDeliveryPolicy()
 
     func receive(_ url: URL) {
+        if url.scheme == "wenttoschool-widget", url.host == "shower" {
+            AppLog.shared.i("从实时活动/灵动岛返回使用中页")
+            shouldOpenActiveShower = true
+            return
+        }
         guard let request = WidgetCommand(url: url) else { return }
         AppLog.shared.i("收到组件入口：\(request.kind.rawValue)，目标 \(request.sn)")
         guard delivery.accept(request, pending: command, handling: handling) else {

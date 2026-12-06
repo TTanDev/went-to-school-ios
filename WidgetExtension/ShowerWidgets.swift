@@ -338,6 +338,7 @@ struct ShowerLiveActivityWidget: Widget {
                 deviceName: context.attributes.deviceName,
                 state: context.state
             )
+            .widgetURL(URL(string: "wenttoschool-widget://shower"))
         } dynamicIsland: { context in
             DynamicIsland {
                 // 单个 bottom 区 + priority: 1 —— 官方保证最高优先级区域
@@ -356,6 +357,7 @@ struct ShowerLiveActivityWidget: Widget {
             } minimal: {
                 ShowerActivityViews.islandMinimal(state: context.state)
             }
+            .widgetURL(URL(string: "wenttoschool-widget://shower"))
             // 岛层面按模式统一边距：左右同源 → 留白必然对称，
             // 且大于圆角曲线侵入量，内容不会骑到圆角上
             .contentMargins(.horizontal, 18, for: .expanded)

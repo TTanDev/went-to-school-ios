@@ -1,10 +1,9 @@
 import SwiftUI
 
 /// 统一的「我的」页：
-/// - 教务系统账号与趣智校园账号
-/// - 课表与成绩操作
-/// - 「详细设置」二级页（收纳外观与个性化、通知与实时活动、桌面小组件）
-/// - 运行日志与关于
+/// - 置顶「账号管理」二级页（收纳教务系统账号与趣智校园账号管理）
+/// - 课表与教务（统一「刷新教务数据」入口 + 学期信息与第一周校准）
+/// - 更多（详细设置二级页、运行日志与版本）
 struct MineView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var session: Session
@@ -15,28 +14,26 @@ struct MineView: View {
 
     // 教务弹窗状态
     @State private var showJwxtLogin = false
-    @State private var showJwxtLogout = false
     @State private var showResult = false
-    @State private var resultText = ""
+    @State private var resultMessage = ""
+    @State private var refreshingAllAcademic = false
     @State private var showDiff = false
     @State private var showFirstWeek = false
     @State private var pendingDiff: TimetableDiff?
     @State private var diffForSheet: TimetableDiff?
 
-    // 趣智校园弹窗状态
-    @State private var showQuzhiLogin = false
-    @State private var showQuzhiLogout = false
-    @State private var manageExpanded = false
-
-    private var canLogoutQuzhi: Bool {
-        flow.activeOrder == nil && flow.restoredOrders.isEmpty && !flow.controlBusy
+    private var accountSummaryText: String {
+        let jwxt = model.hasCredential
+            ? (model.timetable?.studentName.isEmpty == false ? model.timetable!.studentName : "已登录")
+            : "未登录"
+        let quzhi = session.isLoggedIn ? "已登录" : "未登录"
+        return "教务：\(jwxt) · 趣智校园：\(quzhi)"
     }
 
     var body: some View {
         NavigationStack {
             List {
-                jwxtAccountSection
-                quzhiAccountSection
+                accountEntrySection
                 if model.hasCredential || model.timetable != nil {
                     academicSection
                 }
@@ -46,38 +43,7 @@ struct MineView: View {
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showJwxtLogin) { JwxtLoginView() }
-            .sheet(isPresented: $showQuzhiLogin) { QuzhiLoginView() }
-            .sheet(item: $presentation.dialog) { dialog in
-                switch dialog {
-                case .phone:
-                    ChangePhoneDialog(
-                        currentPhone: Session.shared.telephone,
-                        onDismiss: { presentation.dialog = nil },
-                        onSuccess: { flow.toast = "手机号已更换" }
-                    )
-                case .password:
-                    ChangePasswordDialog(
-                        currentPhone: Session.shared.telephone,
-                        onSuccess: { flow.toast = "密码已修改" }
-                    ) { presentation.dialog = nil }
-                }
-            }
-            .alert("退出教务账号", isPresented: $showJwxtLogout) {
-                Button("退出", role: .destructive) { model.logout() }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("会同时清除本机保存的教务账号密码、课表和成绩缓存")
-            }
-            .alert("退出趣智校园", isPresented: $showQuzhiLogout) {
-                Button("退出登录", role: .destructive) {
-                    flow.reset()
-                    Session.shared.logout()
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("确定退出趣智校园账号？")
-            }
-            .alert(resultText, isPresented: $showResult) {
+            .alert("教务数据刷新结果", isPresented: $showResult) {
                 Button("好", role: .cancel) {
                     if let diff = pendingDiff, !diff.isEmpty {
                         diffForSheet = diff
@@ -88,6 +54,8 @@ struct MineView: View {
                     }
                     pendingDiff = nil
                 }
+            } message: {
+                Text(resultMessage)
             }
             .sheet(isPresented: $showDiff) {
                 if let diff = diffForSheet {
@@ -122,115 +90,42 @@ struct MineView: View {
         }
     }
 
-    // MARK: - 教务系统账号
+    // MARK: - 置顶：账号管理入口
 
-    private var jwxtAccountSection: some View {
-        Section("教务系统账号") {
-            if model.hasCredential, let timetable = model.timetable {
-                LabeledContent {
-                    Text(timetable.studentNo)
-                } label: {
-                    Label(timetable.studentName.isEmpty ? (model.username ?? "") : timetable.studentName,
-                          systemImage: "person.crop.circle")
+    private var accountEntrySection: some View {
+        Section {
+            NavigationLink {
+                AccountManagementView(flow: flow)
+            } label: {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.accentColor.opacity(0.14))
+                            .frame(width: 38, height: 38)
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("账号管理")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(accountSummaryText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
-                if !timetable.className.isEmpty {
-                    LabeledContent("班级", value: timetable.className)
-                }
-                Button("退出教务账号", role: .destructive) { showJwxtLogout = true }
-            } else {
-                Button {
-                    showJwxtLogin = true
-                } label: {
-                    Label("登录教务账号", systemImage: "person.badge.key")
-                }
+                .padding(.vertical, 3)
             }
         }
     }
 
-    // MARK: - 趣智校园账号
-
-    private var quzhiAccountSection: some View {
-        Section("趣智校园账号") {
-            if session.isLoggedIn {
-                if !store.profileLoaded {
-                    ForEach(["姓名", "手机号", "学校"], id: \.self) { label in
-                        HStack {
-                            Text(label).foregroundStyle(.secondary)
-                            Spacer()
-                            Text("加载中...").foregroundStyle(.secondary)
-                        }
-                        .redacted(reason: .placeholder)
-                    }
-                } else {
-                    if let name = store.accountInfo?.name, !name.isEmpty {
-                        LabeledContent("姓名", value: name)
-                    }
-                    LabeledContent("手机号", value: session.telephone)
-                    if !store.projectName.isEmpty {
-                        LabeledContent("学校", value: store.projectName)
-                    }
-                    if let sid = store.accountInfo?.idCardNumber, !sid.isEmpty {
-                        LabeledContent("学号", value: sid)
-                    }
-                }
-
-                if let error = store.profileError {
-                    Button {
-                        Task { await store.loadProfileIfNeeded() }
-                    } label: {
-                        Text(error).font(.footnote)
-                    }
-                }
-
-                DisclosureGroup("账号管理", isExpanded: $manageExpanded) {
-                    Button {
-                        presentation.dialog = .phone
-                    } label: {
-                        HStack {
-                            Text("更换手机号")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    Button {
-                        presentation.dialog = .password
-                    } label: {
-                        HStack {
-                            Text("修改密码")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-
-                Button("退出趣智校园", role: .destructive) {
-                    if canLogoutQuzhi {
-                        showQuzhiLogout = true
-                    } else {
-                        flow.toast = "设备使用中，无法退出"
-                    }
-                }
-            } else {
-                Button {
-                    showQuzhiLogin = true
-                } label: {
-                    Label("登录趣智校园", systemImage: "drop.circle")
-                }
-            }
-        }
-    }
-
-    // MARK: - 课表与成绩
+    // MARK: - 课表与教务
 
     private var academicSection: some View {
         Section("课表与教务") {
-            refreshTimetableButton
-            refreshGradesButton
-            refreshExamsButton
+            refreshAllAcademicButton
             if let timetable = model.timetable {
                 LabeledContent("本学期", value: "\(timetable.term) · \(timetable.totalWeeks) 周")
                 lastUpdatedRow
@@ -245,43 +140,14 @@ struct MineView: View {
         }
     }
 
-    private var refreshTimetableButton: some View {
+    private var refreshAllAcademicButton: some View {
         Button {
-            Task {
-                if model.hasCredential {
-                    let hadUnread = model.unreadDiff.hasBaseline && !model.unreadDiff.isEmpty
-                    let outcome = await model.refresh()
-                    switch outcome {
-                    case .skipped:
-                        break
-                    case .failed:
-                        resultText = "刷新失败：\(model.errorMessage ?? "未知错误")"
-                        showResult = true
-                    case .success(let diff):
-                        if let diff, diff.hasBaseline {
-                            if diff.isEmpty {
-                                resultText = "已更新到最新课表，当前无变化"
-                            } else if hadUnread {
-                                resultText = "已更新到最新课表，有变化（含此前未读）"
-                            } else {
-                                resultText = "已更新到最新课表，有变化"
-                            }
-                            pendingDiff = diff
-                        } else {
-                            resultText = "已更新到最新课表"
-                            pendingDiff = nil
-                        }
-                        showResult = true
-                    }
-                } else {
-                    showJwxtLogin = true
-                }
-            }
+            Task { await refreshAllAcademic() }
         } label: {
             HStack {
-                Label("刷新课表", systemImage: "arrow.clockwise")
+                Label("刷新教务数据", systemImage: "arrow.clockwise")
                 Spacer()
-                if model.busy {
+                if refreshingAllAcademic || model.busy || model.gradesBusy || model.examsBusy {
                     ProgressView()
                 } else if model.silentRefreshing {
                     Text("正在后台更新")
@@ -290,60 +156,65 @@ struct MineView: View {
                 }
             }
         }
-        .disabled(model.isRefreshing)
+        .disabled(refreshingAllAcademic || model.isRefreshing || model.gradesBusy || model.examsBusy)
     }
 
-    private var refreshGradesButton: some View {
-        Button {
-            Task {
-                if model.hasCredential {
-                    let ok = await model.refreshGrades()
-                    resultText = ok
-                        ? "已更新学业成绩（共 \(model.grades?.allCourses.count ?? 0) 门课程）"
-                        : "获取成绩失败：\(model.gradesError ?? "未知错误")"
-                    pendingDiff = nil
-                    showResult = true
-                } else {
-                    showJwxtLogin = true
-                }
-            }
-        } label: {
-            HStack {
-                Label("刷新学业成绩", systemImage: "graduationcap")
-                Spacer()
-                if model.gradesBusy {
-                    ProgressView()
-                }
-            }
+    private func refreshAllAcademic() async {
+        guard model.hasCredential else {
+            showJwxtLogin = true
+            return
         }
-        .disabled(model.gradesBusy)
-    }
+        guard !refreshingAllAcademic else { return }
+        refreshingAllAcademic = true
+        defer { refreshingAllAcademic = false }
 
-    private var refreshExamsButton: some View {
-        Button {
-            Task {
-                if model.hasCredential {
-                    let ok = await model.refreshExams()
-                    let count = model.exams?.latestTerm?.allEntriesSorted.count ?? 0
-                    resultText = ok
-                        ? "已更新考试安排（最新学期共 \(count) 门）"
-                        : "获取考试安排失败：\(model.examsError ?? "未知错误")"
-                    pendingDiff = nil
-                    showResult = true
+        var lines: [String] = []
+
+        // 1. 课表
+        let hadUnread = model.unreadDiff.hasBaseline && !model.unreadDiff.isEmpty
+        let outcome = await model.refresh()
+        switch outcome {
+        case .skipped:
+            lines.append("课表：正在后台更新，本次已跳过")
+            pendingDiff = nil
+        case .failed:
+            lines.append("课表：刷新失败（\(model.errorMessage ?? "未知错误")）")
+            pendingDiff = nil
+        case .success(let diff):
+            if let diff, diff.hasBaseline {
+                if diff.isEmpty {
+                    lines.append("课表：已更新，当前无变化")
+                } else if hadUnread {
+                    lines.append("课表：已更新，有变化（含此前未读）")
                 } else {
-                    showJwxtLogin = true
+                    lines.append("课表：已更新，有变化")
                 }
-            }
-        } label: {
-            HStack {
-                Label("刷新考试安排", systemImage: "calendar.badge.clock")
-                Spacer()
-                if model.examsBusy {
-                    ProgressView()
-                }
+                pendingDiff = diff
+            } else {
+                lines.append("课表：已更新到最新课表")
+                pendingDiff = nil
             }
         }
-        .disabled(model.examsBusy)
+
+        // 2. 学业成绩
+        let gradesOk = await model.refreshGrades()
+        if gradesOk {
+            lines.append("成绩：已更新（共 \(model.grades?.allCourses.count ?? 0) 门课程）")
+        } else {
+            lines.append("成绩：获取失败（\(model.gradesError ?? "未知错误")）")
+        }
+
+        // 3. 考试安排
+        let examsOk = await model.refreshExams()
+        if examsOk {
+            let count = model.exams?.latestTerm?.allEntriesSorted.count ?? 0
+            lines.append("考试：已更新（最新学期共 \(count) 门）")
+        } else {
+            lines.append("考试：获取失败（\(model.examsError ?? "未知错误")）")
+        }
+
+        resultMessage = lines.joined(separator: "\n")
+        showResult = true
     }
 
     @ViewBuilder
@@ -428,7 +299,173 @@ struct MineView: View {
             }
 
             LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"]
-                as? String ?? "1.0.0")
+                as? String ?? "1.1.1")
+        }
+    }
+}
+
+// MARK: - 账号管理二级页
+
+private struct AccountManagementView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var presentation: UserPresentation
+    @EnvironmentObject private var store: AppDataStore
+
+    @ObservedObject var flow: ShowerFlow
+
+    @State private var showJwxtLogin = false
+    @State private var showJwxtLogout = false
+    @State private var showQuzhiLogin = false
+    @State private var showQuzhiLogout = false
+    @State private var manageExpanded = false
+
+    private var canLogoutQuzhi: Bool {
+        flow.activeOrder == nil && flow.restoredOrders.isEmpty && !flow.controlBusy
+    }
+
+    var body: some View {
+        List {
+            jwxtAccountSection
+            quzhiAccountSection
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("账号管理")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showJwxtLogin) { JwxtLoginView() }
+        .sheet(isPresented: $showQuzhiLogin) { QuzhiLoginView() }
+        .sheet(item: $presentation.dialog) { dialog in
+            switch dialog {
+            case .phone:
+                ChangePhoneDialog(
+                    currentPhone: Session.shared.telephone,
+                    onDismiss: { presentation.dialog = nil },
+                    onSuccess: { flow.toast = "手机号已更换" }
+                )
+            case .password:
+                ChangePasswordDialog(
+                    currentPhone: Session.shared.telephone,
+                    onSuccess: { flow.toast = "密码已修改" }
+                ) { presentation.dialog = nil }
+            }
+        }
+        .alert("退出教务账号", isPresented: $showJwxtLogout) {
+            Button("退出", role: .destructive) { model.logout() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("会同时清除本机保存的教务账号密码、课表、成绩和考试安排缓存")
+        }
+        .alert("退出趣智校园", isPresented: $showQuzhiLogout) {
+            Button("退出登录", role: .destructive) {
+                flow.reset()
+                Session.shared.logout()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("确定退出趣智校园账号？")
+        }
+        .task(id: session.isLoggedIn) {
+            if session.isLoggedIn {
+                await store.loadProfileIfNeeded()
+            }
+        }
+    }
+
+    private var jwxtAccountSection: some View {
+        Section("教务系统账号") {
+            if model.hasCredential, let timetable = model.timetable {
+                LabeledContent {
+                    Text(timetable.studentNo)
+                } label: {
+                    Label(timetable.studentName.isEmpty ? (model.username ?? "") : timetable.studentName,
+                          systemImage: "person.crop.circle")
+                }
+                if !timetable.className.isEmpty {
+                    LabeledContent("班级", value: timetable.className)
+                }
+                Button("退出教务账号", role: .destructive) { showJwxtLogout = true }
+            } else {
+                Button {
+                    showJwxtLogin = true
+                } label: {
+                    Label("登录教务账号", systemImage: "person.badge.key")
+                }
+            }
+        }
+    }
+
+    private var quzhiAccountSection: some View {
+        Section("趣智校园账号") {
+            if session.isLoggedIn {
+                if !store.profileLoaded {
+                    ForEach(["姓名", "手机号", "学校"], id: \.self) { label in
+                        HStack {
+                            Text(label).foregroundStyle(.secondary)
+                            Spacer()
+                            Text("加载中...").foregroundStyle(.secondary)
+                        }
+                        .redacted(reason: .placeholder)
+                    }
+                } else {
+                    if let name = store.accountInfo?.name, !name.isEmpty {
+                        LabeledContent("姓名", value: name)
+                    }
+                    LabeledContent("手机号", value: session.telephone)
+                    if !store.projectName.isEmpty {
+                        LabeledContent("学校", value: store.projectName)
+                    }
+                    if let sid = store.accountInfo?.idCardNumber, !sid.isEmpty {
+                        LabeledContent("学号", value: sid)
+                    }
+                }
+
+                if let error = store.profileError {
+                    Button {
+                        Task { await store.loadProfileIfNeeded() }
+                    } label: {
+                        Text(error).font(.footnote)
+                    }
+                }
+
+                DisclosureGroup("安全设置", isExpanded: $manageExpanded) {
+                    Button {
+                        presentation.dialog = .phone
+                    } label: {
+                        HStack {
+                            Text("更换手机号")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    Button {
+                        presentation.dialog = .password
+                    } label: {
+                        HStack {
+                            Text("修改密码")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+
+                Button("退出趣智校园", role: .destructive) {
+                    if canLogoutQuzhi {
+                        showQuzhiLogout = true
+                    } else {
+                        flow.toast = "设备使用中，无法退出"
+                    }
+                }
+            } else {
+                Button {
+                    showQuzhiLogin = true
+                } label: {
+                    Label("登录趣智校园", systemImage: "drop.circle")
+                }
+            }
         }
     }
 }
