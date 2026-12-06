@@ -14,6 +14,7 @@
 		0CD0AACD32A811BF5BBF2EAC /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CAC33E93F6A82249F428281 /* Theme.swift */; };
 		16F9660C16421F6BB05225D9 /* GradeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A38EFF10F5996B464873A68 /* GradeModels.swift */; };
 		1706DCFF8A0317AAA2F2D1DE /* QrScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C1A2284F63A9987E0A78A3 /* QrScanView.swift */; };
+		17DFE7E1C80B0977B649F278 /* ExamsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C5E5C1A6905E01741F265B /* ExamsView.swift */; };
 		1A39A43835FAAFDBEBBF8E33 /* WentToSchoolWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6B57789D4EC446FA842F2F1B /* WentToSchoolWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1F1A65ABA47B07001B914CF7 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99FA64FDD4495F68FCB2E033 /* ShareSheet.swift */; };
 		21240414F8A4881AA2E6A7E2 /* SettlementEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 325D854C28B9507D69ED1487 /* SettlementEngine.swift */; };
@@ -30,10 +31,12 @@
 		3CE19845042CECC67CE34DAF /* CourseWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B9BD6FE8722DE043C23C643 /* CourseWidgetSnapshot.swift */; };
 		3FCEF9D1332D6F14F2C5D474 /* DeviceInfoDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8130E88A4C14BAFBBD578F7 /* DeviceInfoDisplay.swift */; };
 		42CE77F8850597A9DC4A61F6 /* PeriodSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300660CDC235321FF8F08200 /* PeriodSchedule.swift */; };
+		46810FCB74F446A3EB7D4821 /* ExamModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 403B8C67C126CD56AD717363 /* ExamModels.swift */; };
 		46BA8F15FB696704AACC7647 /* Prefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F3B7BD08D80BC0460E54730 /* Prefs.swift */; };
 		4756B4DC10FB48E4C01A7152 /* MqttClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48EED9794AA1EE594DD55159 /* MqttClient.swift */; };
 		4A521D054678CD024F9AFE19 /* BleRequestFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB70E7D97980EF26CC298456 /* BleRequestFields.swift */; };
 		4E148C297175F6BB050F5393 /* SpendingTrendCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4179A31DB79C25885AEB489F /* SpendingTrendCard.swift */; };
+		50287C9C2F409BC33FE2C203 /* JwxtExamsParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94BF336DB65AA4DD9EAC762F /* JwxtExamsParser.swift */; };
 		5093E6DAF009C938B62F7B5A /* WentToSchoolApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68E302DD2D9D2F1610865670 /* WentToSchoolApp.swift */; };
 		51020CF089165859FEFDE969 /* ShowerActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E649655A6164FC987D3588B0 /* ShowerActivityManager.swift */; };
 		513ECE79E8181CE15C03D7FD /* WidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C660C15CB4019D398A99976D /* WidgetBridge.swift */; };
@@ -164,6 +167,7 @@
 		38B18704D42FE5E6C8AFBC42 /* ProfileCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileCache.swift; sourceTree = "<group>"; };
 		3AA229ABCEF78DA14E9F3B34 /* DeviceIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceIcons.swift; sourceTree = "<group>"; };
 		3CD05D9AE8040153389DB3CE /* BillHistoryCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillHistoryCache.swift; sourceTree = "<group>"; };
+		403B8C67C126CD56AD717363 /* ExamModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamModels.swift; sourceTree = "<group>"; };
 		4179A31DB79C25885AEB489F /* SpendingTrendCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingTrendCard.swift; sourceTree = "<group>"; };
 		43A1EAF5BDB10696C805C21E /* AppDataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDataStore.swift; sourceTree = "<group>"; };
 		43ABB3BFCED7D4D9626148D4 /* PendingSettlement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingSettlement.swift; sourceTree = "<group>"; };
@@ -198,6 +202,7 @@
 		83FEC06B174C3FDEC4D11A65 /* ShowerActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowerActivityAttributes.swift; sourceTree = "<group>"; };
 		8B9BD6FE8722DE043C23C643 /* CourseWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseWidgetSnapshot.swift; sourceTree = "<group>"; };
 		932FE86DB9402851BDA9122F /* AppLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLog.swift; sourceTree = "<group>"; };
+		94BF336DB65AA4DD9EAC762F /* JwxtExamsParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JwxtExamsParser.swift; sourceTree = "<group>"; };
 		98C1A2284F63A9987E0A78A3 /* QrScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrScanView.swift; sourceTree = "<group>"; };
 		99FA64FDD4495F68FCB2E033 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		9D4D8F317C462ACC00D3A468 /* WentToSchoolWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WentToSchoolWidgets.entitlements; sourceTree = "<group>"; };
@@ -230,6 +235,7 @@
 		F4673A973C17FE1B1197B260 /* Dialogs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dialogs.swift; sourceTree = "<group>"; };
 		F5D11A5DF43A3FC814F7DAE9 /* BleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleSession.swift; sourceTree = "<group>"; };
 		F8130E88A4C14BAFBBD578F7 /* DeviceInfoDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceInfoDisplay.swift; sourceTree = "<group>"; };
+		F9C5E5C1A6905E01741F265B /* ExamsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamsView.swift; sourceTree = "<group>"; };
 		FD5135CD9D18501AB0D026B6 /* BleSettlementCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleSettlementCleanup.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -259,6 +265,7 @@
 		17B256C1CC7435E69BE9BB8A /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				F9C5E5C1A6905E01741F265B /* ExamsView.swift */,
 				51D2DB9C771EB849ED902A83 /* GradesView.swift */,
 				22E28DDDFE2643017AA97F76 /* JwxtLoginView.swift */,
 				B65E188F0D0372D1C36C3D15 /* LifeView.swift */,
@@ -390,8 +397,10 @@
 			children = (
 				5D5E0025550A2385F967A6C4 /* AcademicModel.swift */,
 				E713142D73B646B9D7240B3E /* AcademicStore.swift */,
+				403B8C67C126CD56AD717363 /* ExamModels.swift */,
 				1A38EFF10F5996B464873A68 /* GradeModels.swift */,
 				136ED6DA9EF9BAD9617DDB41 /* JwxtClient.swift */,
+				94BF336DB65AA4DD9EAC762F /* JwxtExamsParser.swift */,
 				B10FCF602D5A3A07C3B3892E /* JwxtGradesParser.swift */,
 				0465056024BE2FBAE3AF5F54 /* JwxtParser.swift */,
 				761420AF7BC694EA58BCD7BA /* KingoDES.swift */,
@@ -530,10 +539,13 @@
 				3FCEF9D1332D6F14F2C5D474 /* DeviceInfoDisplay.swift in Sources */,
 				711DC6E64ACF7229329A9074 /* DeviceStateParser.swift in Sources */,
 				96498844422654194D060A85 /* Dialogs.swift in Sources */,
+				46810FCB74F446A3EB7D4821 /* ExamModels.swift in Sources */,
+				17DFE7E1C80B0977B649F278 /* ExamsView.swift in Sources */,
 				16F9660C16421F6BB05225D9 /* GradeModels.swift in Sources */,
 				EB8FEA8B1711FDC9729B103E /* GradesView.swift in Sources */,
 				BCBB6219D27DF40BF2ACF35F /* HomeDeviceLayout.swift in Sources */,
 				6C8F730D050D5C72E13089F4 /* JwxtClient.swift in Sources */,
+				50287C9C2F409BC33FE2C203 /* JwxtExamsParser.swift in Sources */,
 				7643042D51EDD2D7779A9E57 /* JwxtGradesParser.swift in Sources */,
 				BC1A9D637BF31C87FAC10734 /* JwxtLoginView.swift in Sources */,
 				94D764F719776D179AFBC527 /* JwxtParser.swift in Sources */,

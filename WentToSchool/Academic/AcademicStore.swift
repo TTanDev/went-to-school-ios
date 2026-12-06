@@ -8,6 +8,7 @@ final class Store {
     private let keyTable = "wts_timetable_v1"
     private let keyBaseline = "wts_timetable_read_baseline"
     private let keyGrades = "wts_grades_v1"
+    private let keyExams = "wts_exams_v1"
     private let keySilent = "wts_silent_refresh_enabled"
     private let keyMode = "wts_course_widget_mode"
     private let keyAppearance = "wts_appearance"
@@ -57,6 +58,23 @@ final class Store {
 
     func clearGrades() {
         defaults.removeObject(forKey: keyGrades)
+    }
+
+    // MARK: 考试安排
+
+    func exams() -> ExamSchedule? {
+        guard let data = defaults.data(forKey: keyExams) else { return nil }
+        return try? decoder.decode(ExamSchedule.self, from: data)
+    }
+
+    func save(_ exams: ExamSchedule) {
+        if let data = try? encoder.encode(exams) {
+            defaults.set(data, forKey: keyExams)
+        }
+    }
+
+    func clearExams() {
+        defaults.removeObject(forKey: keyExams)
     }
 
     // MARK: 已读基线 / 静默刷新

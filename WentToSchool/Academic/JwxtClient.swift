@@ -173,6 +173,101 @@ final class JwxtClient {
         }
     }
 
+    // MARK: - 考试安排（三级联动：学期列表 -> 考试轮次 -> ksapb_date.jsp）
+
+    /// 抓取指定学期（未指定时自动取最新已发布学期）的全部轮次考试安排。
+    func fetchExams(
+        username: String,
+        password: String,
+        termCode: String? = nil
+    ) async throws -> (availableTerms: [JwxtDropOption], term: ExamTerm?) {
+        try await ensureLoggedIn(username: username, password: password)
+        do {
+            return try await fetchExamsWithActiveSession(termCode: termCode)
+        } catch JwxtExamsParser.ParseError.invalidSession {
+            try await login(username: username, password: password)
+            return try await fetchExamsWithActiveSession(termCode: termCode)
+        }
+    }
+
+    private func fetchExamsWithActiveSession(
+        termCode: String?
+    ) async throws -> (availableTerms: [JwxtDropOption], term: ExamTerm?) {
+        let termsData = try await send(
+            "POST",
+            "/frame/droplist/getDropLists.action",
+            body: "comboBoxName=Ms_COMMON_FBXNXQ&paramValue=xtdm%3Djw%26zxtdm%3D7%26kgmc%3Dkw_fbksap",
+            referer: "\(Self.baseURL)/",
+            xhr: true
+        )
+        let availableTerms = try decodeDropList(termsData).sorted { $0.code > $1.code }
+        guard !availableTerms.isEmpty else {
+            return ([], nil)
+        }
+
+        let target = termCode.flatMap { code in
+            availableTerms.first { $0.code == code }
+        } ?? availableTerms[0]
+
+        let roundsData = try await send(
+            "POST",
+            "/frame/droplist/getDropLists.action",
+            body: "comboBoxName=Ms_KSSW_FBKSLC&paramValue=xtdm%3Djw%26zxtdm%3D7%26kgmc%3Dkw_fbksap%26xnxq%3D\(target.code.urlEncoded())",
+            referer: "\(Self.baseURL)/",
+            xhr: true
+        )
+        let roundOptions = try decodeDropList(roundsData)
+        guard !roundOptions.isEmpty else {
+            return (availableTerms, ExamTerm(xnxq: target.code, termName: target.name, rounds: []))
+        }
+
+        let xn = String(target.code.prefix(4))
+        let xq = String(target.code.dropFirst(4))
+        guard xn.count == 4, !xq.isEmpty else {
+            throw JwxtError.message("学期编码格式异常：\(target.code)")
+        }
+
+        var rounds: [ExamRound] = []
+        for option in roundOptions {
+            let detailData = try await send(
+                "POST",
+                "/student/ksap.ksapb_date.jsp",
+                body: "xn=\(xn.urlEncoded())&xq=\(xq.urlEncoded())&kslc=\(option.code.urlEncoded())",
+                referer: "\(Self.baseURL)/"
+            )
+            do {
+                let parsed = try JwxtExamsParser.parse(
+                    data: detailData,
+                    xnxq: target.code,
+                    kslc: option.code,
+                    roundName: option.name
+                )
+                rounds.append(parsed)
+            } catch let error as JwxtExamsParser.ParseError {
+                if case let .parseFailed(snippet) = error {
+                    AppLog.shared.e("考试安排解析失败（\(target.code)/\(option.code)）", snippet)
+                }
+                throw error
+            }
+        }
+
+        let term = ExamTerm(xnxq: target.code, termName: target.name, rounds: rounds)
+        return (availableTerms, term)
+    }
+
+    private func decodeDropList(_ data: Data) throws -> [JwxtDropOption] {
+        let text = JwxtGradesParser.decodeHTML(data).trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.contains("无效访问请求") || text.contains("请重新登录") || text.contains("/cas/login") || text.hasPrefix("<") {
+            throw JwxtExamsParser.ParseError.invalidSession
+        }
+        guard let utf8 = text.data(using: .utf8),
+              let list = try? JSONDecoder().decode([JwxtDropOption].self, from: utf8) else {
+            AppLog.shared.e("教务下拉列表解析失败", String(text.prefix(600)))
+            throw JwxtError.message("获取学期或考试轮次失败，返回格式异常")
+        }
+        return list
+    }
+
     // MARK: - 内部
 
     private func openLoginPage() async throws -> String {

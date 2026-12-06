@@ -227,9 +227,10 @@ struct MineView: View {
     // MARK: - 课表与成绩
 
     private var academicSection: some View {
-        Section("课表与成绩") {
+        Section("课表与教务") {
             refreshTimetableButton
             refreshGradesButton
+            refreshExamsButton
             if let timetable = model.timetable {
                 LabeledContent("本学期", value: "\(timetable.term) · \(timetable.totalWeeks) 周")
                 lastUpdatedRow
@@ -316,6 +317,33 @@ struct MineView: View {
             }
         }
         .disabled(model.gradesBusy)
+    }
+
+    private var refreshExamsButton: some View {
+        Button {
+            Task {
+                if model.hasCredential {
+                    let ok = await model.refreshExams()
+                    let count = model.exams?.latestTerm?.allEntriesSorted.count ?? 0
+                    resultText = ok
+                        ? "已更新考试安排（最新学期共 \(count) 门）"
+                        : "获取考试安排失败：\(model.examsError ?? "未知错误")"
+                    pendingDiff = nil
+                    showResult = true
+                } else {
+                    showJwxtLogin = true
+                }
+            }
+        } label: {
+            HStack {
+                Label("刷新考试安排", systemImage: "calendar.badge.clock")
+                Spacer()
+                if model.examsBusy {
+                    ProgressView()
+                }
+            }
+        }
+        .disabled(model.examsBusy)
     }
 
     @ViewBuilder

@@ -13,6 +13,7 @@ enum RefreshOutcome {
 final class AppModel: ObservableObject {
     @Published private(set) var timetable: Timetable?
     @Published private(set) var grades: AcademicGrades?
+    @Published private(set) var exams: ExamSchedule?
     @Published private(set) var periods: [PeriodTime]
     @Published private(set) var widgetMode: Int
     @Published private(set) var appearance: AppAppearance
@@ -21,8 +22,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var silentRefreshing = false
     @Published private(set) var gradesBusy = false
+    @Published private(set) var examsBusy = false
     @Published var errorMessage: String?
     @Published var gradesError: String?
+    @Published var examsError: String?
 
     @Published private(set) var silentRefreshEnabled: Bool
     @Published private(set) var unreadDiff: TimetableDiff
@@ -39,6 +42,7 @@ final class AppModel: ObservableObject {
         let periodList = PeriodTime.default
         timetable = saved
         grades = store.grades()
+        exams = store.exams()
         periods = periodList
         widgetMode = store.widgetMode()
         appearance = store.appearance()
@@ -152,17 +156,57 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: - 考试安排
+
+    @discardableResult
+    func refreshExams(termCode: String? = nil) async -> Bool {
+        guard let user = store.username, let pass = store.password else {
+            examsError = "请先在「我的」页登录教务账号"
+            return false
+        }
+        guard !examsBusy else { return false }
+        examsBusy = true
+        examsError = nil
+        defer { examsBusy = false }
+        do {
+            let result = try await client.fetchExams(username: user, password: pass, termCode: termCode)
+            var mergedTerms = exams?.terms ?? []
+            if let fetchedTerm = result.term {
+                mergedTerms.removeAll { $0.xnxq == fetchedTerm.xnxq }
+                mergedTerms.append(fetchedTerm)
+                mergedTerms.sort { $0.xnxq > $1.xnxq }
+            }
+            let updated = ExamSchedule(
+                availableTerms: result.availableTerms,
+                terms: mergedTerms,
+                updatedAt: Date()
+            )
+            exams = updated
+            store.save(updated)
+            let count = result.term?.allEntriesSorted.count ?? 0
+            AppLog.shared.i("考试安排刷新完成：学期 \(result.term?.termName ?? "无")，共 \(count) 门")
+            return true
+        } catch {
+            examsError = error.localizedDescription
+            AppLog.shared.e("考试安排刷新失败：\(error.localizedDescription)")
+            return false
+        }
+    }
+
     func logout() {
         client.resetSession()
         store.clearCredential()
         store.clearTimetable()
         store.clearGrades()
+        store.clearExams()
         store.clearWidgetSnapshot()
         username = nil
         timetable = nil
         grades = nil
+        exams = nil
         errorMessage = nil
         gradesError = nil
+        examsError = nil
         unreadDiff = .empty
         WidgetCenter.shared.reloadAllTimelines()
         AppLog.shared.i("已退出教务账号")

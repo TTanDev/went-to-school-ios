@@ -4,6 +4,7 @@ enum LifeRoute: Hashable {
     case showerDevices
     case showerBills
     case grades
+    case exams
 }
 
 /// 生活页：
@@ -63,6 +64,8 @@ struct LifeView: View {
                     )
                 case .grades:
                     GradesView()
+                case .exams:
+                    ExamsView()
                 }
             }
             .refreshable {
@@ -72,6 +75,9 @@ struct LifeView: View {
                 }
                 if model.hasCredential && model.grades != nil {
                     await model.refreshGrades()
+                }
+                if model.hasCredential && model.exams != nil {
+                    await model.refreshExams()
                 }
             }
             .sheet(isPresented: $showQuzhiLogin) {
@@ -290,6 +296,46 @@ struct LifeView: View {
                 }
                 .padding(.vertical, 4)
             }
+
+            NavigationLink(value: LifeRoute.exams) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.orange.opacity(0.14))
+                            .frame(width: 38, height: 38)
+                        Image(systemName: "calendar.badge.clock")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.orange)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("考试安排")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(examSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
         }
+    }
+
+    private var examSubtitle: String {
+        if let term = model.exams?.latestTerm {
+            let now = Date()
+            let upcoming = term.allEntriesSorted.filter { !$0.isFinished(at: now) }
+            if let next = upcoming.first {
+                let prefix = next.daysUntil(from: now).map { $0 == 0 ? "今天" : ($0 == 1 ? "明天" : "\($0)天后") } ?? "即将开考"
+                return "\(prefix)：\(next.courseName)"
+            }
+            if !term.allEntriesSorted.isEmpty {
+                return "\(term.termName) · 共 \(term.allEntriesSorted.count) 门（已结束）"
+            }
+            return "\(term.termName) · 暂无考试安排"
+        }
+        return model.hasCredential ? "点击查询最新学期考试时间与地点" : "登录教务账号后可查看考试安排"
     }
 }
