@@ -1,0 +1,144 @@
+import Foundation
+
+/// 教务本地存储：课表、成绩与偏好在 UserDefaults，账号密码和小组件快照在钥匙串
+final class Store {
+    static let shared = Store()
+
+    private let defaults = UserDefaults.standard
+    private let keyTable = "wts_timetable_v1"
+    private let keyBaseline = "wts_timetable_read_baseline"
+    private let keyGrades = "wts_grades_v1"
+    private let keySilent = "wts_silent_refresh_enabled"
+    private let keyMode = "wts_course_widget_mode"
+    private let keyAppearance = "wts_appearance"
+    private let keyFirstMonday = "wts_semester_first_monday"
+    private let keyFirstMondayTerm = "wts_semester_first_monday_term"
+    private let keyUser = "jwxt_user"
+    private let keyPass = "jwxt_pass"
+
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+
+    private init() {
+        encoder.dateEncodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .iso8601
+    }
+
+    // MARK: 课表
+
+    func timetable() -> Timetable? {
+        guard let data = defaults.data(forKey: keyTable) else { return nil }
+        return try? decoder.decode(Timetable.self, from: data)
+    }
+
+    func save(_ timetable: Timetable) {
+        if let data = try? encoder.encode(timetable) {
+            defaults.set(data, forKey: keyTable)
+        }
+    }
+
+    func clearTimetable() {
+        defaults.removeObject(forKey: keyTable)
+        defaults.removeObject(forKey: keyBaseline)
+    }
+
+    // MARK: 学业成绩
+
+    func grades() -> AcademicGrades? {
+        guard let data = defaults.data(forKey: keyGrades) else { return nil }
+        return try? decoder.decode(AcademicGrades.self, from: data)
+    }
+
+    func save(_ grades: AcademicGrades) {
+        if let data = try? encoder.encode(grades) {
+            defaults.set(data, forKey: keyGrades)
+        }
+    }
+
+    func clearGrades() {
+        defaults.removeObject(forKey: keyGrades)
+    }
+
+    // MARK: 已读基线 / 静默刷新
+
+    func readBaseline() -> Timetable? {
+        guard let data = defaults.data(forKey: keyBaseline) else { return nil }
+        return try? decoder.decode(Timetable.self, from: data)
+    }
+
+    func saveReadBaseline(_ timetable: Timetable) {
+        if let data = try? encoder.encode(timetable) {
+            defaults.set(data, forKey: keyBaseline)
+        }
+    }
+
+    func ensureReadBaseline(_ timetable: Timetable) {
+        if defaults.data(forKey: keyBaseline) == nil {
+            saveReadBaseline(timetable)
+        }
+    }
+
+    var silentRefreshEnabled: Bool { defaults.bool(forKey: keySilent) }
+
+    func save(silentRefreshEnabled: Bool) {
+        defaults.set(silentRefreshEnabled, forKey: keySilent)
+    }
+
+    // MARK: 学期锚点
+
+    func firstMondayOverride(for term: String) -> Date? {
+        guard defaults.string(forKey: keyFirstMondayTerm) == term else { return nil }
+        return defaults.object(forKey: keyFirstMonday) as? Date
+    }
+
+    func save(firstMondayOverride date: Date, for term: String) {
+        defaults.set(date, forKey: keyFirstMonday)
+        defaults.set(term, forKey: keyFirstMondayTerm)
+    }
+
+    func clearFirstMondayOverride() {
+        defaults.removeObject(forKey: keyFirstMonday)
+        defaults.removeObject(forKey: keyFirstMondayTerm)
+    }
+
+    // MARK: 小组件与外观
+
+    func widgetMode() -> Int { defaults.integer(forKey: keyMode) }
+
+    func appearance() -> AppAppearance {
+        AppAppearance(rawValue: defaults.integer(forKey: keyAppearance)) ?? .system
+    }
+
+    func save(appearance: AppAppearance) {
+        defaults.set(appearance.rawValue, forKey: keyAppearance)
+    }
+
+    func save(widgetMode: Int) { defaults.set(widgetMode, forKey: keyMode) }
+
+    // MARK: 教务账号
+
+    var username: String? { CourseSharedKeychain.load(account: keyUser) }
+    var password: String? { CourseSharedKeychain.load(account: keyPass) }
+
+    func saveCredential(user: String, pass: String) {
+        CourseSharedKeychain.save(user, account: keyUser)
+        CourseSharedKeychain.save(pass, account: keyPass)
+    }
+
+    func clearCredential() {
+        CourseSharedKeychain.delete(account: keyUser)
+        CourseSharedKeychain.delete(account: keyPass)
+    }
+
+    // MARK: 课表小组件快照
+
+    func saveWidgetSnapshot(_ json: String) {
+        CourseSharedKeychain.save(json, account: CourseSharedKeychain.snapshotAccount,
+                                  group: CourseSharedKeychain.group)
+    }
+
+    func clearWidgetSnapshot() {
+        CourseSharedKeychain.delete(account: CourseSharedKeychain.snapshotAccount,
+                                    group: CourseSharedKeychain.group)
+    }
+}

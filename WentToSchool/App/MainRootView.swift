@@ -1,0 +1,526 @@
+import SwiftUI
+import Combine
+
+/// 根容器：统一主题、三 Tab 导航（课表 / 生活 / 我的）、全屏用水覆盖层、通知/小组件联动与挤号弹窗。
+///
+/// 与原淋浴 App 不同，打开直接进入课表首页，不强制拦截登录趣智校园；
+/// 教务账号与趣智校园账号均可在「我的」页（或对应功能空状态）独立登录与退出。
+struct MainRootView: View {
+    @EnvironmentObject private var academic: AppModel
+    @ObservedObject private var session = Session.shared
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var tab = 0
+    @State private var lifePath = NavigationPath()
+
+    // 趣智校园业务容器（跨 Tab 存活）
+    @StateObject private var flow = ShowerFlow()
+    @StateObject private var store = AppDataStore()
+    @StateObject private var userPresentation = UserPresentation()
+    @StateObject private var scanner = BLEScanner()
+    @StateObject private var deduct = DeductService()
+    @StateObject private var kickWatch = KickWatch()
+    @ObservedObject private var backgrounds = BackgroundStore.shared
+    @ObservedObject private var notifications = AppNotifications.shared
+    @ObservedObject private var widgets = WidgetBridge.shared
+
+    @State private var handlingNotification = false
+    @State private var handlingWidget = false
+
+    private var isDark: Bool {
+        switch academic.appearance {
+        case .system: return systemScheme == .dark
+        case .light: return false
+        case .dark: return true
+        }
+    }
+
+    private var colors: AppColorSet {
+        backgrounds.colors(isDark ? .dark : .light)
+    }
+
+    private var showerMinimized: Bool {
+        get { !flow.usePageVisible }
+        nonmutating set { flow.setUsePageVisible(!newValue, reason: "页面导航") }
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if let order = flow.activeOrder, !showerMinimized {
+                AppBackground(scope: .shower)
+                ShowerScreenView(
+                    emoji: order.device.typeEmoji,
+                    statusText: order.device.statusText,
+                    location: order.device.displayName,
+                    remaining: flow.remainingText(order),
+                    estimatedFee: flow.estimatedFeeText(order),
+                    elapsedSec: order.elapsedSeconds,
+                    autoDisConSec: order.autoDisConRemain,
+                    isStopping: flow.isStopping,
+                    onStop: { Task { await flow.close() } },
+                    onMinimize: minimizeShower
+                )
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 30).onEnded { value in
+                        guard value.startLocation.x < 24, value.translation.width > 80,
+                              abs(value.translation.height) < 50 else { return }
+                        minimizeShower()
+                    }
+                )
+                .transition(.identity)
+            } else {
+                TabView(selection: $tab) {
+                    TimetableView()
+                        .tabItem { Label("课表", systemImage: "calendar") }
+                        .tag(0)
+
+                    LifeView(
+                        scanner: scanner,
+                        store: store,
+                        flow: flow,
+                        deduct: deduct,
+                        path: $lifePath,
+                        onResumeOrder: { showerMinimized = false }
+                    )
+                    .tabItem { Label("生活", systemImage: "sparkles") }
+                    .tag(1)
+
+                    MineView(flow: flow)
+                        .tabItem { Label("我的", systemImage: "person.crop.circle") }
+                        .tag(2)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .environmentObject(session)
+        .environmentObject(store)
+        .environmentObject(userPresentation)
+        .environment(\.appColors, colors)
+        .environment(\.isDarkMode, isDark)
+        .sheet(item: Binding(
+            get: { userPresentation.page == .log ? .log : nil },
+            set: { userPresentation.page = $0 }
+        )) { _ in
+            NavigationStack {
+                LogView(onBack: { userPresentation.page = nil }, showsHeader: false)
+                    .navigationTitle("运行日志")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("完成") { userPresentation.page = nil }
+                        }
+                    }
+            }
+            .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(item: Binding(
+            get: { userPresentation.page == .background ? .background : nil },
+            set: { userPresentation.page = $0 }
+        )) { _ in
+            CustomBackgroundView(onBack: { userPresentation.page = nil })
+        }
+        .overlay { flowDialogs }
+        .modifier(ShowerDialogsModifier(flow: flow))
+        .overlay { toastLayer }
+        .alert(
+            "趣智校园登录已失效",
+            isPresented: Binding(
+                get: { session.kickedReason != nil },
+                set: { if !$0 { _ = session.consumeKickReason() } }
+            )
+        ) {
+            Button("确定", role: .cancel) { _ = session.consumeKickReason() }
+        } message: {
+            Text("趣智校园账户已在别处登录，请重新登录。")
+                .multilineTextAlignment(.center)
+        }
+        .modifier(ShowerLifecycleModifier(
+            session: session,
+            flow: flow,
+            store: store,
+            scanner: scanner,
+            deduct: deduct,
+            kickWatch: kickWatch,
+            notifications: notifications,
+            widgets: widgets,
+            scenePhase: scenePhase,
+            wireProviders: wireShowerProviders,
+            startServices: startShowerServices,
+            resetNavigation: { lifePath = NavigationPath() },
+            consumeNotificationDestination: consumeNotificationDestination,
+            consumeWidgetNavigation: consumeWidgetNavigation,
+            processWidgetCommand: processWidgetCommand,
+            processNotificationActions: processNotificationActions,
+            setMinimized: { showerMinimized = $0 }
+        ))
+    }
+
+    // MARK: - 趣智校园服务装配
+
+    private func wireShowerProviders() {
+        scanner.activeSession = flow.ble
+        flow.peripheralProvider = { [scanner] sn in scanner.peripheral(forSn: sn) }
+        flow.centralProvider = { [scanner] in scanner.manager }
+        flow.deviceInfoProvider = { [store] sn in store.deviceInfos[sn] }
+        flow.peripheralLocator = { [scanner] sn, timeout in
+            if let p = scanner.peripheral(forSn: sn) { return p }
+            scanner.start()
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if let p = scanner.peripheral(forSn: sn) { return p }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            return scanner.peripheral(forSn: sn)
+        }
+        store.onBillsLoaded = { [weak flow] bills in _ = flow?.reconcileLoadedBills(bills) }
+        deduct.onBillsChanged = { [weak store] in Task { await store?.reload(afterCurrent: true) } }
+    }
+
+    private func startShowerServices() async {
+        wireShowerProviders()
+        kickWatch.start()
+        flow.startOrderWatch()
+        await store.loadProfileIfNeeded()
+        await store.loadIfNeeded()
+        await deduct.load()
+        await flow.reconcileSettlements()
+        await processNotificationActions()
+        await processWidgetCommand()
+        widgets.sync(store: store, flow: flow, scanner: scanner, force: true)
+    }
+
+    // MARK: - Toast / 通知 / 小组件导航
+
+    @ViewBuilder private var toastLayer: some View {
+        if let message = flow.toast, !message.isEmpty {
+            VStack {
+                LinYuToast(message: message, isDark: isDark).padding(.top, 60)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(.container, edges: .top)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func consumeNotificationDestination() {
+        guard let target = notifications.destinationTab else { return }
+        showerMinimized = true
+        tab = 1
+        lifePath = NavigationPath()
+        if target == 1 {
+            lifePath.append(LifeRoute.showerBills)
+        } else {
+            lifePath.append(LifeRoute.showerDevices)
+        }
+        notifications.destinationTab = nil
+    }
+
+    @MainActor @discardableResult private func consumeWidgetNavigation() -> Bool {
+        guard let action = widgets.consumeNavigation() else { return false }
+        guard !flow.controlBusy, !handlingWidget else {
+            widgets.pendingDeviceSN = nil
+            widgets.pendingBillID = nil
+            return true
+        }
+        userPresentation.page = nil
+        userPresentation.dialog = nil
+        showerMinimized = true
+        tab = 1
+        lifePath = NavigationPath()
+        if action == .bills || action == .billDetail {
+            lifePath.append(LifeRoute.showerBills)
+        } else {
+            lifePath.append(LifeRoute.showerDevices)
+            if !scanner.isScanning { scanner.start() }
+        }
+        return true
+    }
+
+    @MainActor private func processWidgetCommand() async {
+        if consumeWidgetNavigation() { return }
+        guard let request = widgets.command else { return }
+        guard UIApplication.shared.applicationState == .active else { return }
+        guard !handlingWidget, !flow.controlBusy else { return }
+        handlingWidget = true
+        defer { handlingWidget = false }
+        userPresentation.page = nil
+        userPresentation.dialog = nil
+        if request.kind == .refreshNearby || request.kind == .start {
+            showerMinimized = true
+            tab = 1
+            lifePath = NavigationPath()
+            lifePath.append(LifeRoute.showerDevices)
+        }
+        wireShowerProviders()
+        _ = await widgets.process(store: store, flow: flow, scanner: scanner)
+        if request.kind == .start, flow.activeOrder?.snCode == request.sn {
+            flow.setUsePageVisible(true, reason: "组件开启完成")
+        }
+        widgets.sync(store: store, flow: flow, scanner: scanner, force: true)
+    }
+
+    @MainActor
+    private func processNotificationActions() async {
+        guard UIApplication.shared.applicationState == .active, !handlingNotification else { return }
+        handlingNotification = true
+        defer { handlingNotification = false }
+        while UIApplication.shared.applicationState == .active, let action = notifications.actions.first {
+            guard await flow.handleNotification(action) else { return }
+            notifications.consume(action.id)
+            if !action.stop, flow.activeOrder?.snCode == action.target.snCode {
+                showerMinimized = false
+            }
+        }
+    }
+
+    private func deductAllUnpaid() async {
+        let summary = await deduct.deductAll()
+        guard let s = summary else {
+            flow.toast = "没有可补扣的账单，或正在处理另一笔代扣"
+            flow.clearError()
+            return
+        }
+        flow.clearError()
+        if s.unknown > 0 && s.ok == 0 && s.failed == 0 {
+            flow.toast = "补扣结果未知，请下拉刷新确认后再操作"
+        } else if s.unknown > 0 {
+            flow.toast = "成功 \(s.ok) 笔、失败 \(s.failed) 笔、\(s.unknown) 笔结果未知"
+        } else if s.failed == 0 {
+            flow.toast = "补扣成功，再试一次开阀"
+        } else if s.ok == 0 {
+            flow.toast = s.firstFailReason ?? "补扣失败，请到账单页重试"
+        } else {
+            flow.toast = "成功 \(s.ok) 笔、失败 \(s.failed) 笔"
+        }
+        await store.reload(afterCurrent: true)
+    }
+
+    private func minimizeShower() {
+        showerMinimized = true
+        flow.toast = "已收起用水界面，用水仍在继续"
+    }
+
+    @ViewBuilder
+    private var flowDialogs: some View {
+        ZStack {
+            if let message = widgets.operationMessage, !flow.isStarting,
+               flow.errorMessage == nil, flow.bleConfirmDevice == nil {
+                OpeningDialogView(progress: message, title: "正在处理")
+            }
+            if flow.isStarting {
+                OpeningDialogView(progress: flow.openingText)
+            }
+            if let msg = flow.errorMessage {
+                ShowerErrorDialogView(
+                    message: msg,
+                    kind: flow.errorKind,
+                    unpaid: deduct.deductibleBills,
+                    deducting: deduct.deductingConsumeDate != nil,
+                    onDeductAll: { Task { await deductAllUnpaid() } },
+                    onDismiss: { flow.clearError() }
+                )
+            }
+        }
+    }
+}
+
+private struct ShowerDialogsModifier: ViewModifier {
+    @ObservedObject var flow: ShowerFlow
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                "尝试蓝牙开启？",
+                isPresented: Binding(
+                    get: { flow.bleConfirmDevice != nil },
+                    set: { if !$0 { flow.dismissBleConfirm() } }
+                ),
+                presenting: flow.bleConfirmDevice
+            ) { device in
+                Button("取消", role: .cancel) { flow.dismissBleConfirm() }
+                Button("蓝牙开启") { Task { await flow.confirmBleOpen(device: device) } }
+            } message: { _ in
+                Text("云端开启失败。若设备支持蓝牙控制，请靠近设备后重试。")
+            }
+            .alert(
+                "热水器已自动关闭",
+                isPresented: Binding(
+                    get: { flow.autoClose != nil && flow.autoClose?.loading == false },
+                    set: { if !$0 { flow.dismissAutoClose() } }
+                )
+            ) {
+                Button("知道了") { flow.dismissAutoClose() }
+            } message: {
+                if let n = flow.autoClose {
+                    let m = n.elapsedSeconds / 60, s = n.elapsedSeconds % 60
+                    let elapsed = m > 0 ? "\(m)分\(s)秒" : "\(s)秒"
+                    Text("\(n.deviceName) 已用 \(elapsed)，消费 \(n.consumed.map { MoneyFormat.withSymbol($0) } ?? "待结算")")
+                }
+            }
+    }
+}
+
+private struct ShowerLifecycleModifier: ViewModifier {
+    @ObservedObject var session: Session
+    @ObservedObject var flow: ShowerFlow
+    @ObservedObject var store: AppDataStore
+    @ObservedObject var scanner: BLEScanner
+    @ObservedObject var deduct: DeductService
+    @ObservedObject var kickWatch: KickWatch
+    @ObservedObject var notifications: AppNotifications
+    @ObservedObject var widgets: WidgetBridge
+    let scenePhase: ScenePhase
+
+    let wireProviders: () -> Void
+    let startServices: () async -> Void
+    let resetNavigation: () -> Void
+    let consumeNotificationDestination: () -> Void
+    let consumeWidgetNavigation: () -> Bool
+    let processWidgetCommand: () async -> Void
+    let processNotificationActions: () async -> Void
+    let setMinimized: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                ShowerActivityManager.shared.endOrphansAtLaunch()
+                if Prefs.notifyEnabled { _ = await AppNotifications.shared.requestPermission() }
+                flow.refreshInUseNotifications()
+                wireProviders()
+                if session.isLoggedIn {
+                    await startServices()
+                }
+            }
+            .onChange(of: session.isLoggedIn) { _, loggedIn in
+                if loggedIn {
+                    Task { await startServices() }
+                } else {
+                    kickWatch.stop()
+                    flow.reset()
+                    deduct.reset()
+                    store.cancelRequests()
+                    scanner.stop()
+                    resetNavigation()
+                    widgets.sync(store: store, flow: flow, scanner: scanner, force: true)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { widgets.enteredBackground() }
+                if session.isLoggedIn {
+                    widgets.sync(store: store, flow: flow, scanner: scanner, force: true)
+                }
+                if phase != .active { flow.stopOrderWatch() }
+                guard phase == .active, session.isLoggedIn else { return }
+                Task {
+                    await processWidgetCommand()
+                    await processNotificationActions()
+                    await AppNotifications.shared.refreshAuthorization()
+                    await flow.reconcileOnResume()
+                    await flow.reconcileSettlements()
+                    await store.reload(afterCurrent: true)
+                    flow.startOrderWatch()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                guard session.isLoggedIn else { return }
+                Task {
+                    await processWidgetCommand()
+                    await processNotificationActions()
+                }
+            }
+            .modifier(ShowerSyncModifier(
+                session: session,
+                flow: flow,
+                store: store,
+                scanner: scanner,
+                notifications: notifications,
+                widgets: widgets,
+                consumeNotificationDestination: consumeNotificationDestination,
+                consumeWidgetNavigation: consumeWidgetNavigation,
+                processWidgetCommand: processWidgetCommand,
+                processNotificationActions: processNotificationActions,
+                setMinimized: setMinimized
+            ))
+    }
+}
+
+private struct ShowerSyncModifier: ViewModifier {
+    @ObservedObject var session: Session
+    @ObservedObject var flow: ShowerFlow
+    @ObservedObject var store: AppDataStore
+    @ObservedObject var scanner: BLEScanner
+    @ObservedObject var notifications: AppNotifications
+    @ObservedObject var widgets: WidgetBridge
+
+    let consumeNotificationDestination: () -> Void
+    let consumeWidgetNavigation: () -> Bool
+    let processWidgetCommand: () async -> Void
+    let processNotificationActions: () async -> Void
+    let setMinimized: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: notifications.actions) { _, _ in
+                guard session.isLoggedIn else { return }
+                Task { await processNotificationActions() }
+            }
+            .onChange(of: widgets.command) { _, _ in
+                guard session.isLoggedIn else { return }
+                if !consumeWidgetNavigation() { Task { await processWidgetCommand() } }
+            }
+            .onReceive(store.objectWillChange.throttle(for: .milliseconds(300), scheduler: RunLoop.main, latest: true).receive(on: RunLoop.main)) { _ in
+                if session.isLoggedIn { widgets.sync(store: store, flow: flow, scanner: scanner) }
+            }
+            .onReceive(flow.objectWillChange.throttle(for: .milliseconds(300), scheduler: RunLoop.main, latest: true).receive(on: RunLoop.main)) { _ in
+                if session.isLoggedIn { widgets.sync(store: store, flow: flow, scanner: scanner) }
+            }
+            .onReceive(scanner.$devices.throttle(for: .seconds(2), scheduler: RunLoop.main, latest: true).receive(on: RunLoop.main)) { _ in
+                if session.isLoggedIn { widgets.sync(store: store, flow: flow, scanner: scanner) }
+            }
+            .onChange(of: scanner.isScanning) { _, scanning in
+                if !scanning, session.isLoggedIn { widgets.sync(store: store, flow: flow, scanner: scanner, force: true) }
+            }
+            .onChange(of: notifications.settingsRevision) { _, _ in flow.refreshInUseNotifications() }
+            .onChange(of: notifications.destinationTab) { _, _ in consumeNotificationDestination() }
+            .onChange(of: flow.isStarting) { _, busy in
+                guard !busy, session.isLoggedIn else { return }
+                widgets.sync(store: store, flow: flow, scanner: scanner, force: true)
+                Task { await processNotificationActions() }
+                Task { await processWidgetCommand() }
+            }
+            .onChange(of: flow.isStopping) { _, busy in
+                guard !busy, session.isLoggedIn else { return }
+                widgets.sync(store: store, flow: flow, scanner: scanner, force: true)
+                Task { await processNotificationActions() }
+                Task { await processWidgetCommand() }
+            }
+            .onChange(of: flow.settlementRevision) { _, _ in
+                if session.isLoggedIn { widgets.sync(store: store, flow: flow, scanner: scanner, force: true) }
+            }
+            .onChange(of: flow.billSourceRevision) { _, _ in
+                if session.isLoggedIn { Task { await store.reload(afterCurrent: true) } }
+            }
+            .onChange(of: store.loading) { _, loading in
+                if !loading, session.isLoggedIn { widgets.sync(store: store, flow: flow, scanner: scanner, force: true) }
+            }
+            .onChange(of: flow.restoredOrders) { _, _ in
+                if session.isLoggedIn { flow.startOrderWatch() }
+            }
+            .onChange(of: flow.activeOrder?.snCode) { _, _ in
+                if flow.activeOrder != nil {
+                    WidgetSharedStore.followLastDevice(owner: AppNotifications.accountKey)
+                }
+                if session.isLoggedIn { widgets.sync(store: store, flow: flow, scanner: scanner, force: true) }
+                setMinimized(false)
+            }
+            .task(id: flow.toastRevision) {
+                let revision = flow.toastRevision
+                guard let msg = flow.toast, !msg.isEmpty else { return }
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                guard !Task.isCancelled, flow.toastRevision == revision else { return }
+                flow.toast = nil
+            }
+    }
+}

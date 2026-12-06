@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+._*
+
+# Xcode & Build
+build/
+DerivedData/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+xcuserdata/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.log
+*.wtslog
+
+# XcodeGen generated (可按需保留或忽略；这里忽略构建产物，保留 project.yml 与工程源码)
+WentToSchool.xcodeproj/project.xcworkspace/xcuserdata/
+WentToSchool.xcodeproj/xcuserdata/

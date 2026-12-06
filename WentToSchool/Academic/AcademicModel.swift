@@ -1,0 +1,281 @@
+import Foundation
+import SwiftUI
+import WidgetKit
+
+/// 手动刷新课表的结果
+enum RefreshOutcome {
+    case skipped
+    case failed
+    case success(TimetableDiff?)
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    @Published private(set) var timetable: Timetable?
+    @Published private(set) var grades: AcademicGrades?
+    @Published private(set) var periods: [PeriodTime]
+    @Published private(set) var widgetMode: Int
+    @Published private(set) var appearance: AppAppearance
+    @Published private(set) var username: String?
+
+    @Published private(set) var busy = false
+    @Published private(set) var silentRefreshing = false
+    @Published private(set) var gradesBusy = false
+    @Published var errorMessage: String?
+    @Published var gradesError: String?
+
+    @Published private(set) var silentRefreshEnabled: Bool
+    @Published private(set) var unreadDiff: TimetableDiff
+
+    private let store = Store.shared
+    /// 常驻会话对象：课表与成绩共用同一条教务登录态
+    private let client = JwxtClient()
+
+    static let widgetModeLabels = ["智能切换", "只显示下一节", "今日全部课程"]
+
+    init() {
+        let saved = store.timetable()
+        let baseline = store.readBaseline()
+        let periodList = PeriodTime.default
+        timetable = saved
+        grades = store.grades()
+        periods = periodList
+        widgetMode = store.widgetMode()
+        appearance = store.appearance()
+        username = store.username
+        silentRefreshEnabled = store.silentRefreshEnabled
+        unreadDiff = saved.map { saved in
+            TimetableDiff.compare(baseline, saved) { index in
+                guard index >= 1, index <= periodList.count else { return nil }
+                return periodList[index - 1]
+            }
+        } ?? .empty
+        if saved != nil { syncWidgetSnapshot() }
+        if silentRefreshEnabled, username != nil, saved != nil {
+            Task { await silentRefresh() }
+        }
+    }
+
+    var hasCredential: Bool { (username ?? "").isEmpty == false }
+
+    var hasFirstMondayOverride: Bool {
+        guard let timetable else { return false }
+        return store.firstMondayOverride(for: timetable.term) != nil
+    }
+
+    var autoFirstMonday: Date? {
+        guard let timetable else { return nil }
+        return defaultFirstMonday(xn: timetable.xn ?? "", xq: timetable.xq ?? "0")
+    }
+
+    var isRefreshing: Bool { busy || silentRefreshing }
+
+    var currentWeek: Int {
+        guard let timetable else { return 1 }
+        return min(max(timetable.weekOf(Date()), 1), timetable.totalWeeks)
+    }
+
+    // MARK: - 登录 / 刷新课表
+
+    func login(user: String, pass: String) async throws {
+        busy = true
+        errorMessage = nil
+        defer { busy = false }
+        do {
+            let result = try await fetch(user: user, pass: pass)
+            store.saveCredential(user: user, pass: pass)
+            username = user
+            timetable = result
+            store.save(result)
+            store.saveReadBaseline(result)
+            unreadDiff = TimetableDiff.compare(result, result) { period($0) }
+            syncWidgetSnapshot()
+            AppLog.shared.i("教务登录成功，课表共 \(result.slots.count) 条")
+        } catch {
+            errorMessage = error.localizedDescription
+            AppLog.shared.e("教务登录失败：\(error.localizedDescription)")
+            throw error
+        }
+    }
+
+    func refresh() async -> RefreshOutcome {
+        guard let user = store.username, let pass = store.password else {
+            errorMessage = "请先登录教务账号"
+            return .failed
+        }
+        guard !silentRefreshing, !busy else { return .skipped }
+        let baseline = store.readBaseline()
+        busy = true
+        defer { busy = false }
+        do {
+            let result = try await fetch(user: user, pass: pass)
+            username = user
+            timetable = result
+            store.save(result)
+            store.ensureReadBaseline(result)
+            errorMessage = nil
+
+            let diff = TimetableDiff.compare(baseline, result) { period($0) }
+            syncWidgetSnapshot()
+            unreadDiff = TimetableDiff.compare(baseline, result) { period($0) }
+            AppLog.shared.i("课表刷新完成：\(result.slots.count) 条，变化 \(diff.changes.count) 处")
+            return .success(diff)
+        } catch {
+            errorMessage = error.localizedDescription
+            AppLog.shared.e("课表刷新失败：\(error.localizedDescription)")
+            return .failed
+        }
+    }
+
+    // MARK: - 学业成绩
+
+    @discardableResult
+    func refreshGrades() async -> Bool {
+        guard let user = store.username, let pass = store.password else {
+            gradesError = "请先在「我的」页登录教务账号"
+            return false
+        }
+        guard !gradesBusy else { return false }
+        gradesBusy = true
+        gradesError = nil
+        defer { gradesBusy = false }
+        do {
+            let fetched = try await client.fetchGrades(username: user, password: pass)
+            grades = fetched
+            store.save(fetched)
+            AppLog.shared.i("学业成绩刷新完成：\(fetched.terms.count) 个学期，\(fetched.allCourses.count) 门课程")
+            return true
+        } catch {
+            gradesError = error.localizedDescription
+            AppLog.shared.e("学业成绩刷新失败：\(error.localizedDescription)")
+            return false
+        }
+    }
+
+    func logout() {
+        client.resetSession()
+        store.clearCredential()
+        store.clearTimetable()
+        store.clearGrades()
+        store.clearWidgetSnapshot()
+        username = nil
+        timetable = nil
+        grades = nil
+        errorMessage = nil
+        gradesError = nil
+        unreadDiff = .empty
+        WidgetCenter.shared.reloadAllTimelines()
+        AppLog.shared.i("已退出教务账号")
+    }
+
+    // MARK: - 静默刷新与未读变化
+
+    func silentRefresh() async {
+        guard silentRefreshEnabled,
+              let user = store.username, let pass = store.password else { return }
+        guard !busy, !silentRefreshing else { return }
+        silentRefreshing = true
+        defer { silentRefreshing = false }
+        do {
+            let result = try await fetch(user: user, pass: pass)
+            username = user
+            timetable = result
+            store.save(result)
+            store.ensureReadBaseline(result)
+            errorMessage = nil
+            unreadDiff = TimetableDiff.compare(store.readBaseline(), result) { period($0) }
+            syncWidgetSnapshot()
+        } catch {
+            // 后台静默刷新失败不打扰用户
+        }
+    }
+
+    func markChangesRead() {
+        guard let timetable else { return }
+        store.saveReadBaseline(timetable)
+        unreadDiff = TimetableDiff.compare(timetable, timetable) { period($0) }
+    }
+
+    func update(silentRefreshEnabled enabled: Bool) {
+        self.silentRefreshEnabled = enabled
+        store.save(silentRefreshEnabled: enabled)
+    }
+
+    // MARK: - 设置
+
+    func update(appearance: AppAppearance) {
+        self.appearance = appearance
+        store.save(appearance: appearance)
+    }
+
+    func update(widgetMode: Int) {
+        self.widgetMode = widgetMode
+        store.save(widgetMode: widgetMode)
+        syncWidgetSnapshot()
+    }
+
+    // MARK: - 学期校准
+
+    func update(firstMonday date: Date) {
+        guard var table = timetable else { return }
+        let monday = mondayOfWeek(containing: date)
+        guard monday != table.firstMonday else { return }
+        table.firstMonday = monday
+        timetable = table
+        store.save(table)
+        store.save(firstMondayOverride: monday, for: table.term)
+        syncWidgetSnapshot()
+    }
+
+    func resetFirstMonday() {
+        guard var table = timetable else { return }
+        table.firstMonday = defaultFirstMonday(xn: table.xn ?? "", xq: table.xq ?? "0")
+        timetable = table
+        store.save(table)
+        store.clearFirstMondayOverride()
+        syncWidgetSnapshot()
+    }
+
+    func period(_ index: Int) -> PeriodTime? {
+        guard index >= 1, index <= periods.count else { return nil }
+        return periods[index - 1]
+    }
+
+    // MARK: - 小组件快照
+
+    func syncWidgetSnapshot() {
+        guard let timetable else { return }
+        let snapshot = CourseWidgetSnapshot(
+            firstMonday: timetable.firstMonday.timeIntervalSince1970,
+            mode: widgetMode,
+            slots: timetable.slots.map {
+                CourseWidgetSlot(name: $0.name, room: $0.room, teacher: $0.teacher,
+                                 day: $0.day, startPeriod: $0.startPeriod,
+                                 endPeriod: $0.endPeriod, weeks: $0.weeks)
+            }
+        )
+        if let data = try? JSONEncoder().encode(snapshot),
+           let json = String(data: data, encoding: .utf8) {
+            store.saveWidgetSnapshot(json)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    // MARK: - 抓取
+
+    private func fetch(user: String, pass: String) async throws -> Timetable {
+        let result = try await client.fetch(username: user, password: pass)
+        return Timetable(
+            term: result.term,
+            studentName: result.studentName,
+            studentNo: result.studentNo,
+            className: result.className,
+            firstMonday: store.firstMondayOverride(for: result.term)
+                ?? defaultFirstMonday(xn: result.xn, xq: result.xq),
+            slots: result.slots,
+            updatedAt: Date(),
+            xn: result.xn,
+            xq: result.xq
+        )
+    }
+}

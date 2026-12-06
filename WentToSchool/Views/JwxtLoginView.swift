@@ -1,0 +1,70 @@
+import SwiftUI
+
+struct JwxtLoginView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var user = ""
+    @State private var password = ""
+    @State private var busy = false
+    @State private var errorText: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("学号", text: $user)
+                        .keyboardType(.numberPad)
+                        .textContentType(.username)
+                    SecureField("密码", text: $password)
+                        .textContentType(.password)
+                } footer: {
+                    Text("账号密码保存在本机钥匙串，用于获取课表与学业成绩")
+                }
+
+                if let errorText {
+                    Section {
+                        Text(errorText)
+                            .foregroundStyle(.red)
+                            .font(.footnote)
+                    }
+                }
+
+                Section {
+                    Button {
+                        Task { await submit() }
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if busy { ProgressView().padding(.trailing, 6) }
+                            Text(busy ? "登录中…" : "登录")
+                            Spacer()
+                        }
+                    }
+                    .disabled(busy || user.isEmpty || password.isEmpty)
+                }
+            }
+            .navigationTitle("登录教务系统")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+        .onAppear { user = model.username ?? "" }
+    }
+
+    private func submit() async {
+        busy = true
+        errorText = nil
+        defer { busy = false }
+        do {
+            try await model.login(user: user.trimmingCharacters(in: .whitespaces),
+                                  pass: password)
+            dismiss()
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+}
