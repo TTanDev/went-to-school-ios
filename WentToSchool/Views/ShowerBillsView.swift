@@ -23,8 +23,6 @@ struct ShowerBillsView: View {
     @State private var pendingDeduct: BillDTO?
     @State private var showEditDialog = false
     @State private var editValue = ""
-    @State private var trendEnabled = Prefs.trendEnabled
-    @State private var trendExpanded = !Prefs.trendCollapsed
 
     /// 列表只显示最近 20 次（对照 Android 的 `billList = all.take(20)`）
     private var recent: [BillDTO] { Array(store.bills.prefix(20)) }
@@ -45,9 +43,6 @@ struct ShowerBillsView: View {
     var body: some View {
         List {
             balanceSection
-            if trendEnabled {
-                trendSection
-            }
             billsSection
         }
         .listStyle(.insetGrouped)
@@ -60,7 +55,6 @@ struct ShowerBillsView: View {
         .task { await load() }
         .task { await openWidgetBill() }
         .onChange(of: widgets.pendingBillID) { _ in Task { await openWidgetBill() } }
-        .onAppear { trendEnabled = Prefs.trendEnabled }
         // 手动填写初始金额：原生 alert + 输入框
         .alert("手动填写余额", isPresented: $showEditDialog) {
             TextField("余额 (元)", text: $editValue)
@@ -134,24 +128,6 @@ struct ShowerBillsView: View {
             }
         } header: {
             Text(balanceTitle)
-        }
-    }
-
-    // MARK: - 消费趋势
-
-    @ViewBuilder private var trendSection: some View {
-        Section {
-            DisclosureGroup(isExpanded: $trendExpanded) {
-                SpendingTrendCard(bills: store.bills, loading: store.loading && !store.loaded)
-                    .padding(.vertical, 4)
-            } label: {
-                Text("统计详情")
-            }
-            .onChange(of: trendExpanded) { expanded in
-                Prefs.trendCollapsed = !expanded
-            }
-        } header: {
-            Text("消费趋势")
         }
     }
 
@@ -300,7 +276,6 @@ struct ShowerBillsView: View {
         await store.loadIfNeeded()
         // 进页面拉一次未支付列表 —— 残留账单是服务端状态，只有它说了算
         await deduct.load()
-        trendEnabled = Prefs.trendEnabled
     }
 }
 

@@ -2,7 +2,7 @@
 
 <img src="WentToSchool/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="上了个学 App Icon" width="112" height="112" style="border-radius: 24px;" />
 
-# 上了个学 · WentToSchool
+# 上了个学 · WentToSchool (iOS)
 
 **专为广西制造工程职业技术学院打造的纯原生 Swift iOS 校园客户端**
 
@@ -12,26 +12,26 @@
 [![Swift](https://img.shields.io/badge/Swift-5.0-F05138?style=flat-square&logo=swift&logoColor=white)](https://www.swift.org/)
 [![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-0A84FF?style=flat-square)](https://developer.apple.com/xcode/swiftui/)
 [![Release](https://img.shields.io/github/v/release/TTanDev/went-to-school-ios?style=flat-square&label=Version&color=2EA043)](https://github.com/TTanDev/went-to-school-ios/releases/latest)
-[![Dependencies](https://img.shields.io/badge/Dependencies-Zero-6E40C9?style=flat-square)](#架构与源码地图)
+[![Android 版](https://img.shields.io/badge/Android%20版-went--to--school--android-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/TTanDev/went-to-school-android)
 
-[为什么做它](#-为什么做它) · [核心功能](#-核心功能) · [架构与源码地图](#-架构与源码地图) · [隐私与数据存储](#-隐私与数据存储) · [安装与构建](#-安装与构建) · [常见问题](#-常见问题) · [致谢](#-致谢与声明)
+[为什么做它](#-为什么做它) · [核心功能](#-核心功能) · [架构与源码地图](#-架构与源码地图) · [隐私与数据存储](#-隐私与数据存储) · [安装与构建](#-安装与构建) · [常见问题](#-常见问题) · [致谢与声明](#-致谢与声明)
 
 </div>
+
+> 🤖 **正在使用 Android 手机？** 本项目同时提供原生 Kotlin Android 版本：[**`TTanDev/went-to-school-android`**](https://github.com/TTanDev/went-to-school-android)
 
 ---
 
 ## 🎯 为什么做它
 
-市面上的通用校园 App 往往广告繁杂、需要经过第三方服务器中转教务账号，或对本校教务与水控环境适配不到位。**上了个学** 专门针对 **广西制造工程职业技术学院** 的真实校园场景定制：
+市面上的通用校园 App 往往广告繁杂、需要经过第三方服务器中转教务账号，或对本校教务与水控环境适配不到位。**上了个学** 专门针对 **广西制造工程职业技术学院** 的真实校园场景打造：
 
 | 痛点 | 上了个学的解法 |
 | :--- | :--- |
-| 教务网页手机端难用、每次查课/查成绩/查考试都要重登 | 纯 Swift 逆向直连本校青果教务（`jwxt.gxzzzy.cn`），一次登录态复用于**课表 + 成绩 + 考试安排** |
+| 教务网页手机端难用、每次查课/查成绩/查考试都要重登 | 纯 Swift 直连本校青果教务（`jwxt.gxzzzy.cn`），一次登录态复用于**课表 + 成绩 + 考试安排** |
 | 通用课表时间对不上、成绩绩点算不准 | 内置本校作息时间（40 分钟每节、大小课间自动对齐）；成绩严格采信教务官方「合计」行口径，兼容 GBK 与数字/等级双形态 |
-| 查课表和洗澡要切两个 App，蓝牙后台乱扫耗电 | 将「洗刷刷」收纳进**生活**页大菜单，采用**惰性蓝牙扫描**——单纯看课表绝不初始化蓝牙，仅进入「使用设备」或手动刷新时扫描 |
-| 冗余功能多、弹窗割裂 | 剔除本校不支持的支付宝小程序充值与开发者模式，全应用统一原生 SwiftUI 列表、表单、桌面小组件与灵动岛 |
-
-> **上游说明**：本项目中的校园洗浴模块「洗刷刷」二次开发并整合自上游开源仓库 [**`yehu-imei/linyu-ios`**](https://github.com/yehu-imei/linyu-ios)。
+| 查课表和洗澡要切两个 App，蓝牙后台乱扫耗电 | 将「洗刷刷」收纳进**生活**页大菜单，采用**按需蓝牙扫描**——单纯看课表绝不初始化蓝牙，仅进入「使用设备」或手动刷新时扫描 |
+| 界面割裂、系统能力利用不足 | 全应用零第三方依赖，采用纯原生 SwiftUI、桌面小组件、锁屏实时活动与灵动岛统一交互 |
 
 ---
 
@@ -53,16 +53,15 @@
 - **细节打磨**：自动去重「校区·楼栋·房间」三段地点、处理 `**` 脱敏座位号为「未公布」、时间格式异常时保留原文不丢行，并缓存原始 HTML 便于排查改版。
 
 ### 🚿 洗刷刷（生活页大菜单）
-> 源自上游仓库 [`yehu-imei/linyu-ios`](https://github.com/yehu-imei/linyu-ios)
-- **聚合总览**：在「生活」页直接查看账户余额、可折叠消费趋势（近 7 天 / 本月，柱形图/折线图切换）及正在用水时的恢复横幅。
-- **使用设备（二级页）**：进入页面时主动轮询一次附近蓝牙水表（5 秒自动停止并按信号强度排序），支持收藏常用设备、扫码绑定、云端/蓝牙双通道开阀与订单恢复。
+- **聚合总览与消费趋势**：在「生活」页直接查看账户余额、消费趋势（近 7 天 / 本月，柱形图 / 折线图切换）及正在用水时的恢复横幅。
+- **使用设备（二级页）**：进入页面时主动扫描附近蓝牙水表（5 秒自动停止并按信号强度排序），支持收藏常用设备、扫码绑定、云端/蓝牙双通道开阀与订单恢复。
 - **消费账单（二级页）**：查看近期消费明细、账单详情与未支付账单补扣；用水期间结合近 30 天有效账单实时展示预估扣费。
 - **通知与灵动岛**：支持用水状态通知、锁屏实时活动与灵动岛计时。
 
 ### 🧩 桌面小组件 & 👤 我的
 - **合并小组件扩展（`WentToSchoolWidgets`）**：同时提供 **2×2 课程表小组件**（智能切换 / 下一节 / 今日全部，23:00 后自动预告明日课程）与 **洗刷刷小组件**。
-- **双账号独立管理**：教务系统与趣智校园账号互不阻塞，均在「我的」页独立登录/退出；趣智校园更换手机号与修改密码均采用纯原生 `Form` 弹窗。
-- **详细设置与精简日志**：外观主题、通知灵动岛、小组件设置收纳进「详细设置」二级页；运行日志剔除冗余噪声，仅保留关键链路与异常记录，支持脱敏导出（`.wtslog` / `.txt` / 剪贴板）。
+- **双账号独立管理**：教务系统与趣智校园账号互不阻塞，均在「我的」页独立登录/退出；更换手机号与修改密码均采用纯原生 `Form` 弹窗。
+- **详细设置与精简日志**：外观主题、通知灵动岛、小组件设置收纳进「详细设置」二级页；运行日志仅保留关键链路与异常记录，支持脱敏导出（`.wtslog` / `.txt` / 剪贴板）。
 
 ---
 
@@ -80,7 +79,7 @@ flowchart LR
     T2 --> Exams["考试安排\nExamsView"]
 
     T1 & Grades & Exams --> Academic["Academic 层\nJwxtClient (共享会话)\nJwxtParser / GradesParser / ExamsParser"]
-    Wash --> Shower["Shower 层\nBLEScanner (惰性) · ShowerFlow\nApiClient · AppDataStore"]
+    Wash --> Shower["Shower 层\nBLEScanner (按需扫描) · ShowerFlow\nApiClient · AppDataStore"]
 
     Academic -. Keychain .-> Widgets["WentToSchoolWidgets\n课程表小组件 + 洗刷刷小组件 + 灵动岛"]
     Shower -. App Group .-> Widgets
@@ -90,7 +89,7 @@ flowchart LR
 | :--- | :--- |
 | `WentToSchool/App/` | 应用入口 `WentToSchoolApp` 与根容器 `MainRootView`（统一主题、全屏用水覆盖层、小组件/通知路由） |
 | `WentToSchool/Academic/` | 本校教务直连客户端 `JwxtClient`（DES+MD5 认证与共享 Cookie 会话）、课表/成绩/考试三大独立解析器及 `AppModel` |
-| `WentToSchool/Shower/` | 趣智校园业务层（惰性 `BLEScanner`、`ShowerFlow`、云端/蓝牙控制、账单结算、脱敏日志 `AppLog`、原生账号弹窗） |
+| `WentToSchool/Shower/` | 趣智校园业务层（按需 `BLEScanner`、`ShowerFlow`、云端/蓝牙控制、账单结算、脱敏日志 `AppLog`、原生账号弹窗） |
 | `WentToSchool/Views/` | 纯原生 SwiftUI 页面：`TimetableView`、`LifeView`、`GradesView`、`ExamsView`、`ShowerDevicesView`、`ShowerBillsView`、`MineView` |
 | `WentToSchool/Shared/` | 主 App 与小组件扩展共享的模型（作息表、课表快照、洗刷刷快照、灵动岛 `ActivityAttributes`） |
 | `WidgetExtension/` | 合并后的 `WidgetBundle`（课程表小组件 + 洗刷刷小组件 + 洗澡灵动岛） |
@@ -184,11 +183,12 @@ swiftc -parse-as-library \
 
 ## 🙏 致谢与声明
 
-- 校园洗浴模块「洗刷刷」二次开发并整合自开源项目 [**`yehu-imei/linyu-ios`**](https://github.com/yehu-imei/linyu-ios)（MIT License），衷心感谢上游作者的开源贡献。
+- 校园洗浴模块「洗刷刷」的实现参考并致谢开源项目 [**`yehu-imei/linyu`**](https://github.com/yehu-imei/linyu) 与 [**`yehu-imei/linyu-ios`**](https://github.com/yehu-imei/linyu-ios)（MIT License），衷心感谢上游作者的开源贡献。
+- Android 原生版本：[**`TTanDev/went-to-school-android`**](https://github.com/TTanDev/went-to-school-android)。
 - 本项目为学生自用第三方客户端，与广西制造工程职业技术学院官方及趣智校园官方无任何隶属关系。
 
 <div align="right">
 
-[⬆ 回到顶部](#上了个学--wenttoschool)
+[⬆ 回到顶部](#上了个学--wenttoschool-ios)
 
 </div>
