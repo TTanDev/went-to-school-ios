@@ -273,22 +273,27 @@ enum BillService {
         }
     }
 
-    /// 把两个余额来源刷进 Prefs（界面读 Prefs，所以刷完要手动触发刷新）
+    /// 把两个余额来源并行刷进 Prefs（避免一卡通接口慢响应拖慢钱包余额展示）
     @MainActor static func refreshBalances() async {
         let generation = SessionWork.generation ?? Session.shared.requestGeneration
         guard SessionWork.isCurrent(generation) else { return }
-        if let data = try? await ApiClient.get("/settlement/campus/userInfo", tag: "campus"),
+
+        async let campusData = try? ApiClient.get("/settlement/campus/userInfo", tag: "campus")
+        async let walletData = loadWallet()
+
+        let (rawCampus, wallet) = await (campusData, walletData)
+        guard SessionWork.isCurrent(generation) else { return }
+
+        if let data = rawCampus,
            let response = try? ApiClient.decodeShell(CampusUserInfo.self, from: data, path: "campus") {
-            guard SessionWork.isCurrent(generation) else { return }
             switch campusBalanceUpdate(response) {
             case .keep: break
             case .clear: Prefs.campusBalance = ""
             case let .set(amount): Prefs.campusBalance = String(amount)
             }
         }
-        guard SessionWork.isCurrent(generation) else { return }
-        if let w = await loadWallet() {
-            guard SessionWork.isCurrent(generation) else { return }
+
+        if let w = wallet {
             // Android refreshWallet：money 已是元，accountRealMoney 为厘，不能混用。
             let v = w.moneyYuan
             Prefs.walletBalance = v.map { String($0) } ?? ""

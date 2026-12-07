@@ -1,9 +1,10 @@
 import SwiftUI
+import UIKit
 
 /// 统一的「我的」页：
-/// - 置顶「账号管理」二级页（收纳教务系统账号与趣智校园账号管理）
-/// - 课表与教务（统一「刷新教务数据」入口 + 学期信息与第一周校准）
-/// - 更多（详细设置二级页、运行日志与版本）
+/// - 置顶「账号管理」二级页（教务系统账号与趣智校园账号）
+/// - 课表与教务（刷新教务数据、本学期、上次更新）
+/// - 更多（详细设置二级页、帮助与反馈二级页、版本二级页）
 struct MineView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var session: Session
@@ -12,15 +13,17 @@ struct MineView: View {
 
     @ObservedObject var flow: ShowerFlow
 
-    // 教务弹窗状态
     @State private var showJwxtLogin = false
     @State private var showResult = false
     @State private var resultMessage = ""
     @State private var refreshingAllAcademic = false
     @State private var showDiff = false
-    @State private var showFirstWeek = false
     @State private var pendingDiff: TimetableDiff?
     @State private var diffForSheet: TimetableDiff?
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.2"
+    }
 
     private var accountSummaryText: String {
         let jwxt = model.hasCredential
@@ -37,7 +40,7 @@ struct MineView: View {
                 if model.hasCredential || model.timetable != nil {
                     academicSection
                 }
-                settingsAndMoreSection
+                moreSection
             }
             .listStyle(.insetGrouped)
             .navigationTitle("我的")
@@ -62,17 +65,6 @@ struct MineView: View {
                     RefreshDiffSheet(diff: diff) { showDiff = false }
                         .presentationDetents([.medium, .large])
                         .presentationDragIndicator(.visible)
-                }
-            }
-            .sheet(isPresented: $showFirstWeek) {
-                if let timetable = model.timetable {
-                    FirstWeekSheet(
-                        firstMonday: timetable.firstMonday,
-                        autoFirstMonday: model.autoFirstMonday ?? timetable.firstMonday,
-                        isAuto: !model.hasFirstMondayOverride
-                    )
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
                 }
             }
             .onChange(of: showDiff) { _, presented in
@@ -129,13 +121,6 @@ struct MineView: View {
             if let timetable = model.timetable {
                 LabeledContent("本学期", value: "\(timetable.term) · \(timetable.totalWeeks) 周")
                 lastUpdatedRow
-                firstWeekRow
-                Toggle(isOn: Binding(
-                    get: { model.silentRefreshEnabled },
-                    set: { model.update(silentRefreshEnabled: $0) }
-                )) {
-                    Label("打开时静默刷新课表", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
-                }
             }
         }
     }
@@ -245,39 +230,9 @@ struct MineView: View {
         }
     }
 
-    @ViewBuilder
-    private var firstWeekRow: some View {
-        if let timetable = model.timetable {
-            Button {
-                showFirstWeek = true
-            } label: {
-                LabeledContent {
-                    HStack(spacing: 6) {
-                        Text(model.hasFirstMondayOverride ? "手动" : "自动")
-                            .foregroundStyle(Color.secondary)
-                        if model.hasFirstMondayOverride {
-                            Text(timetable.firstMonday.formatted(.dateTime.year().month().day()))
-                                .foregroundStyle(Color.secondary)
-                        }
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "calendar.badge.clock")
-                            .foregroundStyle(Color.accentColor)
-                        Text("第一周周一")
-                            .foregroundStyle(Color.primary)
-                    }
-                }
-            }
-        }
-    }
+    // MARK: - 更多
 
-    // MARK: - 设置与更多
-
-    private var settingsAndMoreSection: some View {
+    private var moreSection: some View {
         Section("更多") {
             NavigationLink {
                 DetailedSettingsView()
@@ -285,21 +240,22 @@ struct MineView: View {
                 Label("详细设置", systemImage: "gearshape")
             }
 
-            Button {
-                presentation.page = .log
+            NavigationLink {
+                HelpFeedbackView(flow: flow)
             } label: {
-                HStack {
-                    Label("运行日志", systemImage: "doc.text")
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
+                Label("帮助与反馈", systemImage: "questionmark.circle")
             }
 
-            LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"]
-                as? String ?? "1.1.1")
+            NavigationLink {
+                VersionInfoView()
+            } label: {
+                LabeledContent {
+                    Text("v\(appVersion)")
+                        .foregroundStyle(.secondary)
+                } label: {
+                    Label("版本", systemImage: "info.circle")
+                }
+            }
         }
     }
 }
@@ -484,9 +440,13 @@ private struct DetailedSettingsView: View {
     @State private var trendEnabled = Prefs.trendEnabled
     @State private var liveActivityEnabled = Prefs.liveActivityEnabled
     @State private var notifyDetailExpanded = false
+    @State private var showFirstWeek = false
 
     var body: some View {
         List {
+            if model.timetable != nil {
+                timetableSettingsSection
+            }
             appearanceSection
             notifySection
             widgetSection
@@ -494,12 +454,62 @@ private struct DetailedSettingsView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("详细设置")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showFirstWeek) {
+            if let timetable = model.timetable {
+                FirstWeekSheet(
+                    firstMonday: timetable.firstMonday,
+                    autoFirstMonday: model.autoFirstMonday ?? timetable.firstMonday,
+                    isAuto: !model.hasFirstMondayOverride
+                )
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
+        }
         .task {
             await notifications.refreshAuthorization()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await notifications.refreshAuthorization() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var timetableSettingsSection: some View {
+        if let timetable = model.timetable {
+            Section("课表设置") {
+                Button {
+                    showFirstWeek = true
+                } label: {
+                    LabeledContent {
+                        HStack(spacing: 6) {
+                            Text(model.hasFirstMondayOverride ? "手动" : "自动")
+                                .foregroundStyle(Color.secondary)
+                            if model.hasFirstMondayOverride {
+                                Text(timetable.firstMonday.formatted(.dateTime.year().month().day()))
+                                    .foregroundStyle(Color.secondary)
+                            }
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "calendar.badge.clock")
+                                .foregroundStyle(Color.accentColor)
+                            Text("第一周周一")
+                                .foregroundStyle(Color.primary)
+                        }
+                    }
+                }
+
+                Toggle(isOn: Binding(
+                    get: { model.silentRefreshEnabled },
+                    set: { model.update(silentRefreshEnabled: $0) }
+                )) {
+                    Label("打开时静默刷新课表", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                }
             }
         }
     }
@@ -575,6 +585,261 @@ private struct DetailedSettingsView: View {
         } footer: {
             Text("长按桌面空白处 → 左上角 + → 搜索「上了个学」添加课程表或洗刷刷小组件")
         }
+    }
+}
+
+// MARK: - 帮助与反馈二级页
+
+private struct HelpFeedbackView: View {
+    @EnvironmentObject private var presentation: UserPresentation
+    @ObservedObject var flow: ShowerFlow
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    presentation.page = .log
+                } label: {
+                    HStack {
+                        Label("运行日志", systemImage: "doc.text")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                NavigationLink {
+                    ContactUsView(flow: flow)
+                } label: {
+                    Label("联系我们", systemImage: "envelope.open")
+                }
+            } footer: {
+                Text("遇到问题时，可先进入「运行日志」导出脱敏日志文件，再通过「联系我们」发送给开发者排查。")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("帮助与反馈")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 联系我们三级页
+
+private struct ContactUsView: View {
+    @Environment(\.openURL) private var openURL
+    @ObservedObject var flow: ShowerFlow
+
+    private let qrCodeURL = URL(string: "https://ttan-tpo.oss-cn-shenzhen.aliyuncs.com/wechatqrcodeJPG")!
+    private let emailAddress = "ttandev@126.com"
+
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 12) {
+                    AsyncImage(url: qrCodeURL) { phase in
+                        switch phase {
+                        case .empty:
+                            ProgressView()
+                                .frame(width: 220, height: 220)
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: 240, maxHeight: 240)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        case .failure:
+                            VStack(spacing: 8) {
+                                Image(systemName: "qrcode")
+                                    .font(.system(size: 40))
+                                    .foregroundStyle(.secondary)
+                                Text("二维码加载失败，请检查网络")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(width: 220, height: 220)
+                        @unknown default:
+                            EmptyView()
+                        }
+                    }
+
+                    Text("微信扫码添加开发者反馈问题或建议")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+            } header: {
+                Text("微信二维码")
+            }
+
+            Section("邮箱联系") {
+                Button {
+                    openMailComposer()
+                } label: {
+                    LabeledContent {
+                        HStack(spacing: 4) {
+                            Text(emailAddress)
+                                .foregroundStyle(Color.accentColor)
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.accentColor.opacity(0.7))
+                        }
+                    } label: {
+                        Label("发送邮件", systemImage: "envelope")
+                            .foregroundStyle(.primary)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("联系我们")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func openMailComposer() {
+        let subject = "上了个学 iOS 反馈".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        guard let url = URL(string: "mailto:\(emailAddress)?subject=\(subject)") else { return }
+        openURL(url) { accepted in
+            if !accepted {
+                UIPasteboard.general.string = emailAddress
+                flow.toast = "未检测到邮件客户端，已复制邮箱 \(emailAddress)"
+            }
+        }
+    }
+}
+
+// MARK: - 版本二级页（含 GitHub 检测更新）
+
+private struct VersionInfoView: View {
+    @Environment(\.openURL) private var openURL
+
+    @State private var checking = false
+    @State private var updateAlertTitle = ""
+    @State private var updateAlertMessage = ""
+    @State private var releasePageURL: URL?
+    @State private var showUpdateAlert = false
+
+    private var shortVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.2"
+    }
+
+    private var buildNumber: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
+    }
+
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 10) {
+                    Image("AppLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    Text("上了个学")
+                        .font(.title3.weight(.bold))
+                    Text("v\(shortVersion) (\(buildNumber))")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+            }
+
+            Section("应用信息") {
+                LabeledContent("作者", value: "TTan")
+                LabeledContent("当前版本", value: "v\(shortVersion)")
+            }
+
+            Section {
+                Button {
+                    Task { await checkForUpdates() }
+                } label: {
+                    HStack {
+                        Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                        Spacer()
+                        if checking {
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(checking)
+            } footer: {
+                Text("通过 GitHub Releases 检测新版本，仅提示更新，不自动下载安装包。")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("版本")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(updateAlertTitle, isPresented: $showUpdateAlert) {
+            if let url = releasePageURL {
+                Button("前往 GitHub 查看") { openURL(url) }
+                Button("稍后", role: .cancel) {}
+            } else {
+                Button("好", role: .cancel) {}
+            }
+        } message: {
+            Text(updateAlertMessage)
+        }
+    }
+
+    private struct GitHubRelease: Decodable {
+        let tag_name: String
+        let name: String?
+        let html_url: String
+    }
+
+    private func checkForUpdates() async {
+        guard !checking else { return }
+        checking = true
+        defer { checking = false }
+
+        guard let url = URL(string: "https://api.github.com/repos/TTanDev/went-to-school-ios/releases/latest") else {
+            return
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+                throw URLError(.badServerResponse)
+            }
+            let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
+            let latest = release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+            if isVersion(latest, newerThan: shortVersion) {
+                updateAlertTitle = "发现新版本 v\(latest)"
+                updateAlertMessage = "当前版本为 v\(shortVersion)，GitHub 已有更新版本可前往查看。"
+                releasePageURL = URL(string: release.html_url)
+            } else {
+                updateAlertTitle = "已是最新版本"
+                updateAlertMessage = "当前版本 v\(shortVersion) 已是最新版本。"
+                releasePageURL = nil
+            }
+            showUpdateAlert = true
+        } catch {
+            updateAlertTitle = "检查更新失败"
+            updateAlertMessage = "暂时无法连接 GitHub，请稍后重试。"
+            releasePageURL = nil
+            showUpdateAlert = true
+        }
+    }
+
+    /// 语义化版本比较：例如 1.2.0 > 1.1.2
+    private func isVersion(_ lhs: String, newerThan rhs: String) -> Bool {
+        let a = lhs.split(separator: ".").map { Int($0) ?? 0 }
+        let b = rhs.split(separator: ".").map { Int($0) ?? 0 }
+        let count = max(a.count, b.count)
+        for i in 0..<count {
+            let va = i < a.count ? a[i] : 0
+            let vb = i < b.count ? b[i] : 0
+            if va != vb { return va > vb }
+        }
+        return false
     }
 }
 

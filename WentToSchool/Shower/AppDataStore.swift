@@ -20,6 +20,7 @@ final class AppDataStore: ObservableObject {
     @Published private(set) var bills: [BillDTO] = []
     @Published private(set) var balanceBills: [BillDTO] = []
     @Published private(set) var balanceBillsLoaded = false
+    @Published private(set) var balanceRevision = UUID()
     @Published private(set) var loading = false
     /// 是否已经成功加载过一次。
     ///
@@ -49,12 +50,12 @@ final class AppDataStore: ObservableObject {
     private var profileRefreshed = false
     private var billsRefreshed = false
     var onBillsLoaded: (([BillDTO]) -> Void)?
-    private let generation = Session.shared.requestGeneration
+    private var generation = Session.shared.requestGeneration
     private var requestsCancelled = false
     private var sessionIsCurrent: Bool {
         !requestsCancelled && SessionWork.isCurrent(generation) && currentProfileOwner() == profileOwner
     }
-    private let profileOwner: String
+    private var profileOwner: String
     private let currentProfileOwner: () -> String
 
     func isDefaultBill(_ bill: BillDTO) -> Bool {
@@ -80,6 +81,50 @@ final class AppDataStore: ObservableObject {
             projectName = cached.projectName
             profileLoaded = true
         }
+    }
+
+    /// 登录或重新登录后重置会话代数与归属，避免沿用旧实例的 generation / requestsCancelled 导致请求全部被拦截。
+    func resetForCurrentSession() {
+        billsTask?.cancel()
+        profileTask?.cancel()
+        billsTask = nil
+        profileTask = nil
+        requestsCancelled = false
+        generation = Session.shared.requestGeneration
+        profileOwner = currentProfileOwner()
+        needsFollowUpBills = false
+        profileRefreshed = false
+        billsRefreshed = false
+        loading = false
+        billsError = nil
+        profileError = nil
+        deviceInfos = [:]
+        deviceLookupMessages = [:]
+        resolving.removeAll()
+        retryAfter.removeAll()
+
+        if !profileOwner.isEmpty, let cached = BillHistoryCache.read(owner: profileOwner) {
+            bills = cached
+            refreshChargeRate(cached)
+            balanceBills = cached
+            balanceBillsLoaded = true
+            loaded = true
+        } else {
+            bills = []
+            balanceBills = []
+            balanceBillsLoaded = false
+            loaded = false
+        }
+        if !profileOwner.isEmpty, let cached = ProfileCache.read(owner: profileOwner) {
+            accountInfo = cached.info
+            projectName = cached.projectName
+            profileLoaded = true
+        } else {
+            accountInfo = nil
+            projectName = ""
+            profileLoaded = false
+        }
+        balanceRevision = UUID()
     }
 
     func loadProfileIfNeeded() async {
@@ -198,6 +243,8 @@ final class AppDataStore: ObservableObject {
         billsError = nil
         await BillService.refreshBalances()
         guard sessionIsCurrent else { return }
+        // 余额返回后立刻通知界面重绘，无需等待后续 3 个月账单全部拉完
+        balanceRevision = UUID()
         do {
             let result = try await BillService.loadMergedHistory(legacyDefault: balanceBillsLoaded ? balanceBills : nil)
             try Task.checkCancellation()

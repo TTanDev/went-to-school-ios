@@ -176,12 +176,15 @@ struct MainRootView: View {
 
     private func startShowerServices() async {
         wireShowerProviders()
+        store.resetForCurrentSession()
         kickWatch.start()
         flow.startOrderWatch()
-        await store.loadProfileIfNeeded()
-        await store.loadIfNeeded()
-        await deduct.load()
-        await flow.reconcileSettlements()
+        // 余额/账单、个人信息、未支付账单并行拉取，不再互相阻塞
+        async let billsLoad: Void = store.loadIfNeeded()
+        async let profileLoad: Void = store.loadProfileIfNeeded()
+        async let unpaidLoad: Void = deduct.load()
+        async let settleLoad = flow.reconcileSettlements()
+        _ = await (billsLoad, profileLoad, unpaidLoad, settleLoad)
         await processNotificationActions()
         await processWidgetCommand()
         widgets.sync(store: store, flow: flow, scanner: scanner, force: true)
@@ -409,6 +412,7 @@ private struct ShowerLifecycleModifier: ViewModifier {
             }
             .onChange(of: session.isLoggedIn) { _, loggedIn in
                 if loggedIn {
+                    store.resetForCurrentSession()
                     Task { await startServices() }
                 } else {
                     kickWatch.stop()
