@@ -10,6 +10,7 @@ struct MineView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var presentation: UserPresentation
     @EnvironmentObject private var store: AppDataStore
+    @ObservedObject private var updateMonitor = AppUpdateMonitor.shared
 
     @ObservedObject var flow: ShowerFlow
 
@@ -22,7 +23,7 @@ struct MineView: View {
     @State private var diffForSheet: TimetableDiff?
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
     }
 
     private var accountSummaryText: String {
@@ -250,8 +251,15 @@ struct MineView: View {
                 VersionInfoView()
             } label: {
                 LabeledContent {
-                    Text("v\(appVersion)")
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        if updateMonitor.hasUpdate {
+                            Circle()
+                                .fill(Color.red)
+                                .frame(width: 8, height: 8)
+                        }
+                        Text("v\(appVersion)")
+                            .foregroundStyle(.secondary)
+                    }
                 } label: {
                     Label("版本", systemImage: "info.circle")
                 }
@@ -722,7 +730,7 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
     }
 
     private var buildNumber: String {
@@ -786,35 +794,17 @@ private struct VersionInfoView: View {
         }
     }
 
-    private struct GitHubRelease: Decodable {
-        let tag_name: String
-        let name: String?
-        let html_url: String
-    }
-
     private func checkForUpdates() async {
         guard !checking else { return }
         checking = true
         defer { checking = false }
 
-        guard let url = URL(string: "https://api.github.com/repos/TTanDev/went-to-school-ios/releases/latest") else {
-            return
-        }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 15
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
-                throw URLError(.badServerResponse)
-            }
-            let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
-            let latest = release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-            if isVersion(latest, newerThan: shortVersion) {
-                updateAlertTitle = "发现新版本 v\(latest)"
+            let result = try await AppUpdateMonitor.shared.checkManually()
+            if result.isNewer {
+                updateAlertTitle = "发现新版本 v\(result.latest)"
                 updateAlertMessage = "当前版本为 v\(shortVersion)，GitHub 已有更新版本可前往查看。"
-                releasePageURL = URL(string: release.html_url)
+                releasePageURL = result.htmlURL
             } else {
                 updateAlertTitle = "已是最新版本"
                 updateAlertMessage = "当前版本 v\(shortVersion) 已是最新版本。"
@@ -827,19 +817,6 @@ private struct VersionInfoView: View {
             releasePageURL = nil
             showUpdateAlert = true
         }
-    }
-
-    /// 语义化版本比较：例如 1.2.0 > 1.1.2
-    private func isVersion(_ lhs: String, newerThan rhs: String) -> Bool {
-        let a = lhs.split(separator: ".").map { Int($0) ?? 0 }
-        let b = rhs.split(separator: ".").map { Int($0) ?? 0 }
-        let count = max(a.count, b.count)
-        for i in 0..<count {
-            let va = i < a.count ? a[i] : 0
-            let vb = i < b.count ? b[i] : 0
-            if va != vb { return va > vb }
-        }
-        return false
     }
 }
 

@@ -19,7 +19,10 @@ struct JwxtLoginView: View {
                     SecureField("密码", text: $password)
                         .textContentType(.password)
                 } footer: {
-                    Text("账号密码保存在本机钥匙串，用于获取课表与学业成绩")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("密码与喜鹊儿App的登录密码一致")
+                        Text("账号密码保存在本机钥匙串，用于获取课表与学业成绩")
+                    }
                 }
 
                 if let errorText {

@@ -23,6 +23,7 @@ struct MainRootView: View {
     @StateObject private var kickWatch = KickWatch()
     @ObservedObject private var notifications = AppNotifications.shared
     @ObservedObject private var widgets = WidgetBridge.shared
+    @ObservedObject private var updateMonitor = AppUpdateMonitor.shared
 
     @State private var handlingNotification = false
     @State private var handlingWidget = false
@@ -87,6 +88,7 @@ struct MainRootView: View {
 
                     MineView(flow: flow)
                         .tabItem { Label("我的", systemImage: "person.crop.circle") }
+                        .badge(updateMonitor.hasUpdate ? "新" : nil)
                         .tag(2)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -130,6 +132,26 @@ struct MainRootView: View {
         } message: {
             Text("趣智校园账户已在别处登录，请重新登录。")
                 .multilineTextAlignment(.center)
+        }
+        .alert(
+            "发现新版本 v\(updateMonitor.availableVersion ?? "")",
+            isPresented: Binding(
+                get: { updateMonitor.showUpdatePopup },
+                set: { if !$0 { updateMonitor.markPopupRead() } }
+            )
+        ) {
+            Button("知道了", role: .cancel) { updateMonitor.markPopupRead() }
+        } message: {
+            Text("当前版本为 v\(updateMonitor.currentVersion)，前往「我的 → 版本」可查看更新详情。")
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await updateMonitor.checkSilentlyIfNeeded()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30 * 60))
+                guard !Task.isCancelled else { break }
+                await updateMonitor.checkSilentlyIfNeeded()
+            }
         }
         .modifier(ShowerLifecycleModifier(
             session: session,
