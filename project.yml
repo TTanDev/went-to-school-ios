@@ -31,8 +31,8 @@ targets:
       properties:
         CFBundleDevelopmentRegion: zh_CN
         CFBundleDisplayName: 上了个学
-        CFBundleShortVersionString: "1.2.0"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.3.0"
+        CFBundleVersion: "7"
         CFBundleURLTypes:
           - CFBundleURLName: com.hualala.wenttoschool.widget
             CFBundleURLSchemes:
@@ -44,6 +44,8 @@ targets:
         NSBluetoothPeripheralUsageDescription: 用于连接校园热水器
         NSSupportsLiveActivities: true
         NSCameraUsageDescription: 用于扫描设备二维码以绑定设备
+        LSApplicationQueriesSchemes:
+          - xiquer
     entitlements:
       path: WentToSchool/WentToSchool.entitlements
       properties:
@@ -76,8 +78,8 @@ targets:
       properties:
         CFBundleDevelopmentRegion: zh_CN
         CFBundleDisplayName: 上了个学小组件
-        CFBundleShortVersionString: "1.2.0"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.3.0"
+        CFBundleVersion: "7"
         NSSupportsLiveActivities: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

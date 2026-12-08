@@ -247,7 +247,6 @@ struct MainRootView: View {
             return true
         }
         userPresentation.page = nil
-        userPresentation.dialog = nil
         showerMinimized = true
         tab = 1
         lifePath = NavigationPath()
@@ -268,7 +267,6 @@ struct MainRootView: View {
         handlingWidget = true
         defer { handlingWidget = false }
         userPresentation.page = nil
-        userPresentation.dialog = nil
         if request.kind == .refreshNearby || request.kind == .start {
             showerMinimized = true
             tab = 1
@@ -329,7 +327,6 @@ struct MainRootView: View {
         guard widgets.shouldOpenActiveShower else { return }
         widgets.shouldOpenActiveShower = false
         userPresentation.page = nil
-        userPresentation.dialog = nil
         if flow.activeOrder != nil {
             flow.setUsePageVisible(true, reason: "实时活动返回")
         } else if let record = flow.restoredOrders.first {

@@ -16,33 +16,15 @@ struct TimetableView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
+                headerBar
                 if let timetable = model.timetable {
                     content(timetable)
                 } else {
                     emptyState
                 }
             }
-            .navigationTitle("课表")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                if model.timetable != nil {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            withAnimation(.easeOut(duration: 0.08)) {
-                                showWeekPicker.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text("第 \(week) 周")
-                                    .font(.subheadline.weight(.medium))
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 9, weight: .semibold))
-                            }
-                        }
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $selection) { slot in
                 CourseDetailSheet(
                     slot: slot,
@@ -61,6 +43,48 @@ struct TimetableView: View {
         .onChange(of: model.timetable?.updatedAt) { _, _ in
             week = min(max(week, 1), model.timetable?.totalWeeks ?? 1)
         }
+    }
+
+    /// 顶部单行标题栏：「课表」大标题与右上角切周胶囊严格同行垂直居中对齐
+    private var headerBar: some View {
+        HStack(alignment: .center) {
+            Text("课表")
+                .font(.largeTitle.bold())
+                .foregroundStyle(.primary)
+            Spacer()
+            if model.timetable != nil {
+                Button {
+                    withAnimation(.easeOut(duration: 0.08)) {
+                        showWeekPicker.toggle()
+                    }
+                } label: {
+                    let pill = HStack(spacing: 4) {
+                        Text("第 \(week) 周")
+                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+
+                    if #available(iOS 26.0, *) {
+                        pill.glassEffect(.regular.interactive(), in: .capsule)
+                    } else {
+                        pill
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                            )
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
     }
 
     /// 课表第一次出现（含首登）或换了学期时，自动跳到当前周。

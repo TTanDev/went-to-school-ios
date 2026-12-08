@@ -19,10 +19,14 @@ struct LifeView: View {
     @ObservedObject var store: AppDataStore
     @ObservedObject var flow: ShowerFlow
     @ObservedObject var deduct: DeductService
+    @ObservedObject private var ecard = EcardStore.shared
     @Binding var path: NavigationPath
     let onResumeOrder: () -> Void
 
     @State private var showQuzhiLogin = false
+    @State private var showEcardLogin = false
+    @State private var showRoomAlert = false
+    @State private var roomDraft = ""
     @State private var trendEnabled = Prefs.trendEnabled
     @State private var trendExpanded = !Prefs.trendCollapsed
 
@@ -42,6 +46,7 @@ struct LifeView: View {
         NavigationStack(path: $path) {
             List {
                 washSection
+                electricitySection
                 academicSection
             }
             .listStyle(.insetGrouped)
@@ -73,6 +78,9 @@ struct LifeView: View {
                     await store.reload()
                     await deduct.load()
                 }
+                if ecard.isLoggedIn && !ecard.roomNo.isEmpty {
+                    await ecard.refresh()
+                }
                 if model.hasCredential && model.grades != nil {
                     await model.refreshGrades()
                 }
@@ -82,6 +90,19 @@ struct LifeView: View {
             }
             .sheet(isPresented: $showQuzhiLogin) {
                 QuzhiLoginView()
+            }
+            .fullScreenCover(isPresented: $showEcardLogin) {
+                EcardLoginView()
+            }
+            .alert("设置宿舍号", isPresented: $showRoomAlert) {
+                TextField("如 1-101", text: $roomDraft)
+                Button("查询") {
+                    let room = roomDraft
+                    Task { await ecard.updateRoomAndQuery(room) }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("请输入宿舍楼栋与房间号，例如 1-101")
             }
         }
         .onAppear {
@@ -257,6 +278,124 @@ struct LifeView: View {
             .controlSize(.small)
         }
         .padding(.vertical, 2)
+    }
+
+    // MARK: - 宿舍电费（缴费一卡通）
+
+    private var electricitySection: some View {
+        Section {
+            if ecard.isLoggedIn {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center, spacing: 10) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color.orange.opacity(0.14))
+                                .frame(width: 42, height: 42)
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.orange)
+                        }
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("宿舍电费")
+                                .font(.headline)
+                            Text(ecard.reading?.roomDisplayName ?? (ecard.roomNo.isEmpty ? "尚未设置宿舍号" : "宿舍 \(ecard.roomNo)"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Button {
+                            if ecard.roomNo.isEmpty {
+                                roomDraft = ""
+                                showRoomAlert = true
+                            } else {
+                                Task { await ecard.refresh() }
+                            }
+                        } label: {
+                            Group {
+                                if ecard.loading {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(.orange)
+                                }
+                            }
+                            .frame(width: 34, height: 34)
+                            .background(Color.orange.opacity(0.12), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(ecard.loading)
+                        .accessibilityLabel("刷新电量")
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ecard.reading?.remainingText ?? "-- 度")
+                            .font(.system(size: 34, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                        if let err = ecard.errorMessage {
+                            Text(err)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        } else if let updated = ecard.reading?.updatedAt {
+                            Text("上次查询：\(updated.formatted(.dateTime.month().day().hour().minute()))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if ecard.roomNo.isEmpty {
+                            Button("点击设置宿舍号（也可在「账号管理」切换）") {
+                                roomDraft = ""
+                                showRoomAlert = true
+                            }
+                            .font(.caption)
+                        } else {
+                            Text("点击右上角刷新按钮查询电量")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color.orange.opacity(0.14))
+                                .frame(width: 42, height: 42)
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.orange)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("宿舍电费")
+                                .font(.headline)
+                            Text("直连学校缴费一卡通，随时查看宿舍剩余电量")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Button {
+                        showEcardLogin = true
+                    } label: {
+                        Text("登录缴费一卡通系统")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(Color.orange, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, 6)
+            }
+        } header: {
+            Text("宿舍电费")
+        }
     }
 
     // MARK: - 学业成绩

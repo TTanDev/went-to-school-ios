@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct JwxtLoginView: View {
     @EnvironmentObject private var model: AppModel
@@ -20,7 +21,17 @@ struct JwxtLoginView: View {
                         .textContentType(.password)
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("密码与喜鹊儿App的登录密码一致")
+                        Text("密码与喜鹊儿App的登录密码一致，若忘记密码可以打开喜鹊儿[重置密码](xiquer://)")
+                            .environment(\.openURL, OpenURLAction { url in
+                                UIApplication.shared.open(url) { accepted in
+                                    if !accepted {
+                                        Task { @MainActor in
+                                            errorText = "未检测到喜鹊儿App，请先安装后再重置密码"
+                                        }
+                                    }
+                                }
+                                return .handled
+                            })
                         Text("账号密码保存在本机钥匙串，用于获取课表与学业成绩")
                     }
                 }

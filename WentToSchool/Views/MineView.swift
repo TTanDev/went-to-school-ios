@@ -23,7 +23,7 @@ struct MineView: View {
     @State private var diffForSheet: TimetableDiff?
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.0"
     }
 
     private var accountSummaryText: String {
@@ -273,8 +273,8 @@ struct MineView: View {
 private struct AccountManagementView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var session: Session
-    @EnvironmentObject private var presentation: UserPresentation
     @EnvironmentObject private var store: AppDataStore
+    @ObservedObject private var ecard = EcardStore.shared
 
     @ObservedObject var flow: ShowerFlow
 
@@ -282,7 +282,10 @@ private struct AccountManagementView: View {
     @State private var showJwxtLogout = false
     @State private var showQuzhiLogin = false
     @State private var showQuzhiLogout = false
-    @State private var manageExpanded = false
+    @State private var showEcardLogin = false
+    @State private var showEcardLogout = false
+    @State private var showRoomAlert = false
+    @State private var roomDraft = ""
 
     private var canLogoutQuzhi: Bool {
         flow.activeOrder == nil && flow.restoredOrders.isEmpty && !flow.controlBusy
@@ -292,26 +295,29 @@ private struct AccountManagementView: View {
         List {
             jwxtAccountSection
             quzhiAccountSection
+            ecardAccountSection
         }
         .listStyle(.insetGrouped)
         .navigationTitle("账号管理")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showJwxtLogin) { JwxtLoginView() }
         .sheet(isPresented: $showQuzhiLogin) { QuzhiLoginView() }
-        .sheet(item: $presentation.dialog) { dialog in
-            switch dialog {
-            case .phone:
-                ChangePhoneDialog(
-                    currentPhone: Session.shared.telephone,
-                    onDismiss: { presentation.dialog = nil },
-                    onSuccess: { flow.toast = "手机号已更换" }
-                )
-            case .password:
-                ChangePasswordDialog(
-                    currentPhone: Session.shared.telephone,
-                    onSuccess: { flow.toast = "密码已修改" }
-                ) { presentation.dialog = nil }
+        .fullScreenCover(isPresented: $showEcardLogin) { EcardLoginView() }
+        .alert("退出缴费一卡通", isPresented: $showEcardLogout) {
+            Button("退出", role: .destructive) { ecard.logout() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("会同时清除本机保存的一卡通账号密码及宿舍电量缓存")
+        }
+        .alert("切换宿舍", isPresented: $showRoomAlert) {
+            TextField("如 1-101", text: $roomDraft)
+            Button("保存并查询") {
+                let room = roomDraft
+                Task { await ecard.updateRoomAndQuery(room) }
             }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("请输入宿舍楼栋与房间号，例如 1-101")
         }
         .alert("退出教务账号", isPresented: $showJwxtLogout) {
             Button("退出", role: .destructive) { model.logout() }
@@ -391,31 +397,6 @@ private struct AccountManagementView: View {
                     }
                 }
 
-                DisclosureGroup("安全设置", isExpanded: $manageExpanded) {
-                    Button {
-                        presentation.dialog = .phone
-                    } label: {
-                        HStack {
-                            Text("更换手机号")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    Button {
-                        presentation.dialog = .password
-                    } label: {
-                        HStack {
-                            Text("修改密码")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-
                 Button("退出趣智校园", role: .destructive) {
                     if canLogoutQuzhi {
                         showQuzhiLogout = true
@@ -428,6 +409,38 @@ private struct AccountManagementView: View {
                     showQuzhiLogin = true
                 } label: {
                     Label("登录趣智校园", systemImage: "drop.circle")
+                }
+            }
+        }
+    }
+
+    private var ecardAccountSection: some View {
+        Section("缴费一卡通账号") {
+            if ecard.isLoggedIn {
+                LabeledContent("学号", value: ecard.username)
+                Button {
+                    roomDraft = ecard.roomNo
+                    showRoomAlert = true
+                } label: {
+                    LabeledContent {
+                        HStack(spacing: 4) {
+                            Text(ecard.roomNo.isEmpty ? "未设置" : ecard.roomNo)
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    } label: {
+                        Text("切换宿舍")
+                            .foregroundStyle(.primary)
+                    }
+                }
+                Button("退出缴费一卡通", role: .destructive) { showEcardLogout = true }
+            } else {
+                Button {
+                    showEcardLogin = true
+                } label: {
+                    Label("登录缴费一卡通系统", systemImage: "bolt.circle")
                 }
             }
         }
@@ -730,7 +743,7 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.0"
     }
 
     private var buildNumber: String {

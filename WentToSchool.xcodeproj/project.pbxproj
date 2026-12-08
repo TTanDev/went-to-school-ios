@@ -10,8 +10,11 @@
 		048C0ECEAAA582D89CC22F20 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 683ADDCADCFCA956F3A70D89 /* Assets.xcassets */; };
 		06333908011D28B657B1A710 /* KickWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE20E7883CB8B8589105952D /* KickWatch.swift */; };
 		0801ECD8912DCF56643ED8BB /* BleFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33FD246D47C5CFBCD80968C /* BleFrame.swift */; };
+		091BAF95A55B63D9B6FD99D4 /* EcardClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB62BBF60D4475FD4A075990 /* EcardClient.swift */; };
+		0A31AF87A8D619724670BB58 /* AppUpdateMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA5BBBB9063781AB2735F23 /* AppUpdateMonitor.swift */; };
 		0B48150757394348CE711D31 /* ShowerActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E984278092B95E426780C425 /* ShowerActivityViews.swift */; };
 		0CD0AACD32A811BF5BBF2EAC /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CAC33E93F6A82249F428281 /* Theme.swift */; };
+		152FEE7B605C06533F85097E /* SM2Crypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = A43E935FC92A20D5C4BD8758 /* SM2Crypto.swift */; };
 		16F9660C16421F6BB05225D9 /* GradeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A38EFF10F5996B464873A68 /* GradeModels.swift */; };
 		1706DCFF8A0317AAA2F2D1DE /* QrScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C1A2284F63A9987E0A78A3 /* QrScanView.swift */; };
 		17DFE7E1C80B0977B649F278 /* ExamsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C5E5C1A6905E01741F265B /* ExamsView.swift */; };
@@ -49,7 +52,6 @@
 		612D64D8E94921448BCF1F53 /* Signer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80FBCA19C4E18987C4FD0571 /* Signer.swift */; };
 		6243DB8711D888AC6BD312D7 /* ShowerFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7831E7C81AB8BDA5F92D324E /* ShowerFlow.swift */; };
 		6826F3B6668DCB1E09A271CF /* BLEScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C55C5029AFAE778A078F895F /* BLEScanner.swift */; };
-		68B2365C3D5E0C28FB268B03 /* AccountOutlinedField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4558FA9000F6418CE1444F16 /* AccountOutlinedField.swift */; };
 		6A075B7FE29EB908A80F49CC /* RecoveryArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712BDD11B036AC6DE45C0B96 /* RecoveryArchive.swift */; };
 		6A096BB977200818B0192118 /* PreDeductPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC7D30BA7BDB599AB4EA87A /* PreDeductPolicy.swift */; };
 		6BADAED71FC35A253A90C81A /* NotificationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5674E6CD635A3CDC59D549 /* NotificationPolicy.swift */; };
@@ -84,10 +86,10 @@
 		A13344672FD70E5C0820101D /* ChargeEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20E6420DCB70C50BAE032A75 /* ChargeEstimator.swift */; };
 		A5B4243955495B9F52F5955C /* TimetableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9913CADF0F3ACB671AB986 /* TimetableView.swift */; };
 		A6426F2E142E5EB5D82FD337 /* ProjectAuthRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B2657EE588B208ED9F5079 /* ProjectAuthRepository.swift */; };
+		ADEA14E9E225745EA535B658 /* EcardLoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F21186E7204972DF76FE81 /* EcardLoginView.swift */; };
 		B33174DE70DB8DE3EDC33CAD /* ShowerBillsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05D53AE596DC0C3AF7014FD3 /* ShowerBillsView.swift */; };
 		B77D4465393B55EBFA63E2FD /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9A0F86968384522020BBFD0 /* WidgetSnapshot.swift */; };
 		B8795C72EB6D994E6797ADB1 /* ConsumptionCachePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 581A647A7AFFDAEE5C63662F /* ConsumptionCachePolicy.swift */; };
-		B8E9F41C8707DDC16B9F45EA /* AccountDialogs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE1304919120F408770BDA2 /* AccountDialogs.swift */; };
 		BA5EEB7DC7517B1A496F50B3 /* LogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6E73CCD702BB5AB305BB036 /* LogView.swift */; };
 		BC1A9D637BF31C87FAC10734 /* JwxtLoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E28DDDFE2643017AA97F76 /* JwxtLoginView.swift */; };
 		BCBB6219D27DF40BF2ACF35F /* HomeDeviceLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5818250E5C22C095BAB38AFB /* HomeDeviceLayout.swift */; };
@@ -104,8 +106,10 @@
 		EB0B23EF54E7487ECB148AE2 /* TimetableModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4CDEC84E72D508C64F3E63C /* TimetableModels.swift */; };
 		EB8FEA8B1711FDC9729B103E /* GradesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51D2DB9C771EB849ED902A83 /* GradesView.swift */; };
 		EE286188876C6E4A139500ED /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2591AF9CF2B10D5BA5EF6BB4 /* Components.swift */; };
+		F03227BFABE4C168CC77E5FC /* AppUpdateMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA5BBBB9063781AB2735F23 /* AppUpdateMonitor.swift */; };
 		F05C0322AA62DCDECA4F682B /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6358D9E223768A51AAEB8CB /* AuthService.swift */; };
 		F32C17B1FDA2AE054AE0D4CA /* ThemeGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 126CD7C147698133D3A0C09E /* ThemeGlyph.swift */; };
+		F6B513F4B71A33D212082C0E /* EcardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E05DDEE34DF7B84393E08BC /* EcardStore.swift */; };
 		F7F820618A988B51B34B5C82 /* BillHistoryCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CD05D9AE8040153389DB3CE /* BillHistoryCache.swift */; };
 		F9B0346529DF2DDA5463EEF7 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7B8E62CAEAF85CD998F68C /* MineView.swift */; };
 		FC4F1558D25BFF66CFE2841A /* BillService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B04EA81510303006E546E540 /* BillService.swift */; };
@@ -143,7 +147,7 @@
 		080B343C6F4B3E57842DD0A1 /* UserPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPresentation.swift; sourceTree = "<group>"; };
 		0CAC33E93F6A82249F428281 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		0CCA88B13F103B95DED05E88 /* SessionWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionWork.swift; sourceTree = "<group>"; };
-		0FE1304919120F408770BDA2 /* AccountDialogs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDialogs.swift; sourceTree = "<group>"; };
+		0FA5BBBB9063781AB2735F23 /* AppUpdateMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateMonitor.swift; sourceTree = "<group>"; };
 		126CD7C147698133D3A0C09E /* ThemeGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeGlyph.swift; sourceTree = "<group>"; };
 		136ED6DA9EF9BAD9617DDB41 /* JwxtClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JwxtClient.swift; sourceTree = "<group>"; };
 		154A09C2CEF7D773A398E7BE /* ColorContrastPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorContrastPolicy.swift; sourceTree = "<group>"; };
@@ -170,7 +174,6 @@
 		4179A31DB79C25885AEB489F /* SpendingTrendCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingTrendCard.swift; sourceTree = "<group>"; };
 		43A1EAF5BDB10696C805C21E /* AppDataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDataStore.swift; sourceTree = "<group>"; };
 		43ABB3BFCED7D4D9626148D4 /* PendingSettlement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingSettlement.swift; sourceTree = "<group>"; };
-		4558FA9000F6418CE1444F16 /* AccountOutlinedField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountOutlinedField.swift; sourceTree = "<group>"; };
 		48EED9794AA1EE594DD55159 /* MqttClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MqttClient.swift; sourceTree = "<group>"; };
 		4A3A1BDD5F26F9EA310060B1 /* ApiModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApiModels.swift; sourceTree = "<group>"; };
 		4B81F381512E54192776188F /* ApiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApiClient.swift; sourceTree = "<group>"; };
@@ -205,6 +208,8 @@
 		98C1A2284F63A9987E0A78A3 /* QrScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrScanView.swift; sourceTree = "<group>"; };
 		99FA64FDD4495F68FCB2E033 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		9D4D8F317C462ACC00D3A468 /* WentToSchoolWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WentToSchoolWidgets.entitlements; sourceTree = "<group>"; };
+		9E05DDEE34DF7B84393E08BC /* EcardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EcardStore.swift; sourceTree = "<group>"; };
+		A43E935FC92A20D5C4BD8758 /* SM2Crypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SM2Crypto.swift; sourceTree = "<group>"; };
 		AB86CDDCCFCAD8E757E5C9E8 /* AppNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNotifications.swift; sourceTree = "<group>"; };
 		AC48D90B85521C402E3432EC /* MoneyFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyFormat.swift; sourceTree = "<group>"; };
 		AE9913CADF0F3ACB671AB986 /* TimetableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableView.swift; sourceTree = "<group>"; };
@@ -213,6 +218,7 @@
 		B4CDEC84E72D508C64F3E63C /* TimetableModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableModels.swift; sourceTree = "<group>"; };
 		B65E188F0D0372D1C36C3D15 /* LifeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeView.swift; sourceTree = "<group>"; };
 		BB45BD6BBDAFB1D1F24297FA /* QuzhiLoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuzhiLoginView.swift; sourceTree = "<group>"; };
+		BB62BBF60D4475FD4A075990 /* EcardClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EcardClient.swift; sourceTree = "<group>"; };
 		BB70E7D97980EF26CC298456 /* BleRequestFields.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleRequestFields.swift; sourceTree = "<group>"; };
 		C33FD246D47C5CFBCD80968C /* BleFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleFrame.swift; sourceTree = "<group>"; };
 		C556289A553B57DAB6CC7188 /* CourseWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseWidget.swift; sourceTree = "<group>"; };
@@ -224,6 +230,7 @@
 		CE20E7883CB8B8589105952D /* KickWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KickWatch.swift; sourceTree = "<group>"; };
 		CF18E43EFCB3C231086033BF /* ShowerScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowerScreenView.swift; sourceTree = "<group>"; };
 		CF7B8E62CAEAF85CD998F68C /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
+		D9F21186E7204972DF76FE81 /* EcardLoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EcardLoginView.swift; sourceTree = "<group>"; };
 		DE35B6440989DB880FF14E48 /* MainRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainRootView.swift; sourceTree = "<group>"; };
 		E649655A6164FC987D3588B0 /* ShowerActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowerActivityManager.swift; sourceTree = "<group>"; };
 		E6E73CCD702BB5AB305BB036 /* LogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogView.swift; sourceTree = "<group>"; };
@@ -243,6 +250,7 @@
 			children = (
 				FF5A01F842CC90B9B774AFD0 /* Academic */,
 				1606483C6B0AFAAD1E4D02D2 /* App */,
+				580FE8C59D58115567D938C9 /* Ecard */,
 				E7586BBDED3FB4665EFE804D /* Shared */,
 				D3580DE0C59448FBBAA801B5 /* Shower */,
 				17B256C1CC7435E69BE9BB8A /* Views */,
@@ -263,6 +271,7 @@
 		17B256C1CC7435E69BE9BB8A /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				D9F21186E7204972DF76FE81 /* EcardLoginView.swift */,
 				F9C5E5C1A6905E01741F265B /* ExamsView.swift */,
 				51D2DB9C771EB849ED902A83 /* GradesView.swift */,
 				22E28DDDFE2643017AA97F76 /* JwxtLoginView.swift */,
@@ -274,6 +283,16 @@
 				AE9913CADF0F3ACB671AB986 /* TimetableView.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		580FE8C59D58115567D938C9 /* Ecard */ = {
+			isa = PBXGroup;
+			children = (
+				BB62BBF60D4475FD4A075990 /* EcardClient.swift */,
+				9E05DDEE34DF7B84393E08BC /* EcardStore.swift */,
+				A43E935FC92A20D5C4BD8758 /* SM2Crypto.swift */,
+			);
+			path = Ecard;
 			sourceTree = "<group>";
 		};
 		94F0E88767EADB60807B2F4E /* Products */ = {
@@ -297,8 +316,6 @@
 		D3580DE0C59448FBBAA801B5 /* Shower */ = {
 			isa = PBXGroup;
 			children = (
-				0FE1304919120F408770BDA2 /* AccountDialogs.swift */,
-				4558FA9000F6418CE1444F16 /* AccountOutlinedField.swift */,
 				1DDE2118AFC5FF35E93D94B0 /* ActiveOrderStore.swift */,
 				4B81F381512E54192776188F /* ApiClient.swift */,
 				4A3A1BDD5F26F9EA310060B1 /* ApiModels.swift */,
@@ -368,6 +385,7 @@
 		E7586BBDED3FB4665EFE804D /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				0FA5BBBB9063781AB2735F23 /* AppUpdateMonitor.swift */,
 				581A647A7AFFDAEE5C63662F /* ConsumptionCachePolicy.swift */,
 				8B9BD6FE8722DE043C23C643 /* CourseWidgetSnapshot.swift */,
 				300660CDC235321FF8F08200 /* PeriodSchedule.swift */,
@@ -503,14 +521,13 @@
 			files = (
 				787A20DAB1AA966946D4C5ED /* AcademicModel.swift in Sources */,
 				381FF599AF93243AB3DB147A /* AcademicStore.swift in Sources */,
-				B8E9F41C8707DDC16B9F45EA /* AccountDialogs.swift in Sources */,
-				68B2365C3D5E0C28FB268B03 /* AccountOutlinedField.swift in Sources */,
 				8F7897FBC72B7BCF3CBDE6A0 /* ActiveOrderStore.swift in Sources */,
 				CED94C307DD2DBC14845654A /* ApiClient.swift in Sources */,
 				71D8EDB9FDF8B47C008CD2CA /* ApiModels.swift in Sources */,
 				86A22E145B3BCDFCB4886F6C /* AppDataStore.swift in Sources */,
 				E21A438E2CB9A86AAED419F1 /* AppLog.swift in Sources */,
 				D07C2F060DAAEE952342EBEC /* AppNotifications.swift in Sources */,
+				0A31AF87A8D619724670BB58 /* AppUpdateMonitor.swift in Sources */,
 				F05C0322AA62DCDECA4F682B /* AuthService.swift in Sources */,
 				6826F3B6668DCB1E09A271CF /* BLEScanner.swift in Sources */,
 				F7F820618A988B51B34B5C82 /* BillHistoryCache.swift in Sources */,
@@ -535,6 +552,9 @@
 				3FCEF9D1332D6F14F2C5D474 /* DeviceInfoDisplay.swift in Sources */,
 				711DC6E64ACF7229329A9074 /* DeviceStateParser.swift in Sources */,
 				96498844422654194D060A85 /* Dialogs.swift in Sources */,
+				091BAF95A55B63D9B6FD99D4 /* EcardClient.swift in Sources */,
+				ADEA14E9E225745EA535B658 /* EcardLoginView.swift in Sources */,
+				F6B513F4B71A33D212082C0E /* EcardStore.swift in Sources */,
 				46810FCB74F446A3EB7D4821 /* ExamModels.swift in Sources */,
 				17DFE7E1C80B0977B649F278 /* ExamsView.swift in Sources */,
 				16F9660C16421F6BB05225D9 /* GradeModels.swift in Sources */,
@@ -567,6 +587,7 @@
 				1706DCFF8A0317AAA2F2D1DE /* QrScanView.swift in Sources */,
 				8F7C54622D335C8DCD37DFEE /* QuzhiLoginView.swift in Sources */,
 				6A075B7FE29EB908A80F49CC /* RecoveryArchive.swift in Sources */,
+				152FEE7B605C06533F85097E /* SM2Crypto.swift in Sources */,
 				CB4B72A73F2200B139EEB585 /* SVGPath.swift in Sources */,
 				75AF6616DE411BB1E2A9FEC7 /* SavedCredential.swift in Sources */,
 				85CF869E7A89F71C53498128 /* Session.swift in Sources */,
@@ -600,6 +621,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F03227BFABE4C168CC77E5FC /* AppUpdateMonitor.swift in Sources */,
 				B8795C72EB6D994E6797ADB1 /* ConsumptionCachePolicy.swift in Sources */,
 				99E0B6B57A83E5D2F36189B6 /* CourseWidget.swift in Sources */,
 				3CE19845042CECC67CE34DAF /* CourseWidgetSnapshot.swift in Sources */,
