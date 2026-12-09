@@ -109,7 +109,7 @@ flowchart LR
 
 ### 方式一：下载 Release IPA 自签安装
 
-1. 前往 [**GitHub Releases**](https://github.com/TTanDev/went-to-school-ios/releases/latest) 或 [**Gitee Releases（国内高速）**](https://gitee.com/TTan-Dev/went-to-school-ios/releases) 下载最新的 `WentToSchool-x.x.x.ipa`（未签名 Release 包）。
+1. 前往 [**GitHub Releases**](https://github.com/TTanDev/went-to-school-ios/releases/latest) 下载最新的 `WentToSchool-x.x.x.ipa`（未签名 Release 包）。
 2. 使用 SideStore / AltStore / Sideloadly / Xcode 等工具完成签名与安装。
 3. 如需使用桌面小组件与灵动岛，请确保同时为主 App 与 `WentToSchoolWidgets` 扩展正确签名并保留共享权限。
 

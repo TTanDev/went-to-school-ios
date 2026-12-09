@@ -336,10 +336,9 @@ final class EcardClient {
         if let first = deviceList?.first,
            let unitValue = first["unitValue"] as? String,
            !unitValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let nameTitle = (first["nameTitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let nameValue = (first["nameValue"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let unitTitle = (first["unitTitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "剩余电量"
-            let displayName = !nameTitle.isEmpty ? nameTitle : (!nameValue.isEmpty ? nameValue : trimmed)
+            let displayName = !nameValue.isEmpty ? nameValue : trimmed
             return ElectricityReading(
                 roomNo: trimmed,
                 roomDisplayName: displayName,

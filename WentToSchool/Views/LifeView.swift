@@ -299,7 +299,7 @@ struct LifeView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("宿舍电费")
                                 .font(.headline)
-                            Text(ecard.reading?.roomDisplayName ?? (ecard.roomNo.isEmpty ? "尚未设置宿舍号" : "宿舍 \(ecard.roomNo)"))
+                            Text(ecard.roomNo.isEmpty ? "尚未设置宿舍号" : "宿舍 \(ecard.roomNo)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
