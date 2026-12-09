@@ -11,14 +11,17 @@
 [![Platform](https://img.shields.io/badge/Platform-iOS%2017%2B-111111?style=flat-square&logo=apple)](https://developer.apple.com/ios/)
 [![Swift](https://img.shields.io/badge/Swift-5.0-F05138?style=flat-square&logo=swift&logoColor=white)](https://www.swift.org/)
 [![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-0A84FF?style=flat-square)](https://developer.apple.com/xcode/swiftui/)
-[![Release](https://img.shields.io/github/v/release/TTanDev/went-to-school-ios?style=flat-square&label=Version&color=2EA043)](https://github.com/TTanDev/went-to-school-ios/releases/latest)
+[![GitHub Release](https://img.shields.io/github/v/release/TTanDev/went-to-school-ios?style=flat-square&label=GitHub&color=2EA043)](https://github.com/TTanDev/went-to-school-ios/releases/latest)
+[![Gitee 镜像](https://img.shields.io/badge/Gitee-国内镜像-C71D23?style=flat-square&logo=gitee&logoColor=white)](https://gitee.com/TTan-Dev/went-to-school-ios)
 [![Android 版](https://img.shields.io/badge/Android%20版-went--to--school--android-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/TTanDev/went-to-school-android)
 
 [为什么做它](#-为什么做它) · [核心功能](#-核心功能) · [架构与源码地图](#-架构与源码地图) · [隐私与数据存储](#-隐私与数据存储) · [安装与构建](#-安装与构建) · [常见问题](#-常见问题) · [致谢与声明](#-致谢与声明)
 
 </div>
 
-> 🤖 **正在使用 Android 手机？** 本项目同时提供原生 Kotlin Android 版本：[**`TTanDev/went-to-school-android`**](https://github.com/TTanDev/went-to-school-android)
+> 🤖 **正在使用 Android 手机？** 本项目同时提供原生 Kotlin Android 版本：[**GitHub**](https://github.com/TTanDev/went-to-school-android) · [**Gitee（国内镜像）**](https://gitee.com/TTan-Dev/went-to-school-android)
+>
+> 🚀 **国内访问慢？** 本仓库同步托管于 Gitee：[**`TTan-Dev/went-to-school-ios`**](https://gitee.com/TTan-Dev/went-to-school-ios)
 
 ---
 
@@ -106,7 +109,7 @@ flowchart LR
 
 ### 方式一：下载 Release IPA 自签安装
 
-1. 前往 [**Releases**](https://github.com/TTanDev/went-to-school-ios/releases/latest) 下载最新的 `WentToSchool-x.x.x.ipa`（未签名 Release 包）。
+1. 前往 [**GitHub Releases**](https://github.com/TTanDev/went-to-school-ios/releases/latest) 或 [**Gitee Releases（国内高速）**](https://gitee.com/TTan-Dev/went-to-school-ios/releases) 下载最新的 `WentToSchool-x.x.x.ipa`（未签名 Release 包）。
 2. 使用 SideStore / AltStore / Sideloadly / Xcode 等工具完成签名与安装。
 3. 如需使用桌面小组件与灵动岛，请确保同时为主 App 与 `WentToSchoolWidgets` 扩展正确签名并保留共享权限。
 
@@ -177,7 +180,7 @@ swiftc -parse-as-library \
 ## 🙏 致谢与声明
 
 - 校园洗浴模块「洗刷刷」（趣智校园第三方客户端）源于并致谢开源项目 [**`yehu-imei/linyu`**](https://github.com/yehu-imei/linyu) 与 [**`yehu-imei/linyu-ios`**](https://github.com/yehu-imei/linyu-ios)（MIT License），衷心感谢上游作者的开源贡献。
-- Android 原生版本：[**`TTanDev/went-to-school-android`**](https://github.com/TTanDev/went-to-school-android)。
+- Android 原生版本：[**GitHub**](https://github.com/TTanDev/went-to-school-android) · [**Gitee（国内镜像）**](https://gitee.com/TTan-Dev/went-to-school-android)。
 - 本项目为学生自用第三方客户端，与广西制造工程职业技术学院官方及趣智校园官方无任何隶属关系。
 
 <div align="right">
