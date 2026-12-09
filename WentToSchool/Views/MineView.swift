@@ -23,7 +23,7 @@ struct MineView: View {
     @State private var diffForSheet: TimetableDiff?
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.2"
     }
 
     private var accountSummaryText: String {
@@ -743,7 +743,7 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.2"
     }
 
     private var buildNumber: String {

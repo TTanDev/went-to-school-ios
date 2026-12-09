@@ -14,6 +14,8 @@ final class EcardStore: ObservableObject {
     @Published private(set) var errorMessage: String?
 
     private var cachedSession: EcardSession?
+    private var lastSilentRefreshAt: Date?
+    private let minSilentInterval: TimeInterval = 15 * 60
 
     private let defaults = UserDefaults.standard
     private let keychainService = "com.hualala.wenttoschool.ecard"
@@ -74,16 +76,28 @@ final class EcardStore: ObservableObject {
         await refresh()
     }
 
-    func refresh() async {
+    func refreshSilentlyIfNeeded(force: Bool = false) async {
+        guard isLoggedIn else { return }
+        let targetRoom = roomNo.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !targetRoom.isEmpty, !loading else { return }
+        let now = Date()
+        if !force, let last = lastSilentRefreshAt, now.timeIntervalSince(last) < minSilentInterval {
+            return
+        }
+        lastSilentRefreshAt = now
+        await refresh(silent: true)
+    }
+
+    func refresh(silent: Bool = false) async {
         guard isLoggedIn else { return }
         let targetRoom = roomNo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !targetRoom.isEmpty else {
-            errorMessage = "请先设置宿舍号（如 1-101）"
+            if !silent { errorMessage = "请先设置宿舍号（如 1-101）" }
             return
         }
         guard !loading else { return }
         loading = true
-        errorMessage = nil
+        if !silent { errorMessage = nil }
         defer { loading = false }
 
         do {
@@ -91,6 +105,7 @@ final class EcardStore: ObservableObject {
                 do {
                     let client = EcardClient(initialCookies: session.cookies)
                     let res = try await client.queryElectricity(session: session, room: targetRoom)
+                    lastSilentRefreshAt = Date()
                     saveReading(res)
                     return
                 } catch EcardError.roomNotFound(let r) {
@@ -109,9 +124,12 @@ final class EcardStore: ObservableObject {
             let session = try await client.loginAndPrepare(username: u, password: p)
             cachedSession = session
             let res = try await client.queryElectricity(session: session, room: targetRoom)
+            lastSilentRefreshAt = Date()
             saveReading(res)
         } catch {
-            errorMessage = error.localizedDescription
+            if !silent || reading == nil {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 

@@ -146,11 +146,15 @@ struct MainRootView: View {
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            await updateMonitor.checkSilentlyIfNeeded()
+            async let u: Void = updateMonitor.checkSilentlyIfNeeded()
+            async let e: Void = EcardStore.shared.refreshSilentlyIfNeeded()
+            _ = await (u, e)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30 * 60))
                 guard !Task.isCancelled else { break }
-                await updateMonitor.checkSilentlyIfNeeded()
+                async let u2: Void = updateMonitor.checkSilentlyIfNeeded()
+                async let e2: Void = EcardStore.shared.refreshSilentlyIfNeeded()
+                _ = await (u2, e2)
             }
         }
         .modifier(ShowerLifecycleModifier(
