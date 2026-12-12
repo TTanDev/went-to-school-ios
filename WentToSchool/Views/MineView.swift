@@ -23,7 +23,7 @@ struct MineView: View {
     @State private var diffForSheet: TimetableDiff?
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0"
     }
 
     private var accountSummaryText: String {
@@ -283,7 +283,7 @@ private struct AccountManagementView: View {
     @State private var showQuzhiLogin = false
     @State private var showQuzhiLogout = false
     @State private var showEcardLogin = false
-    @State private var showEcardLogout = false
+    @State private var ecardLoginInitialMode: EcardQueryMode?
     @State private var showRoomAlert = false
     @State private var roomDraft = ""
 
@@ -302,14 +302,8 @@ private struct AccountManagementView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showJwxtLogin) { JwxtLoginView() }
         .sheet(isPresented: $showQuzhiLogin) { QuzhiLoginView() }
-        .fullScreenCover(isPresented: $showEcardLogin) { EcardLoginView() }
-        .alert("退出缴费一卡通", isPresented: $showEcardLogout) {
-            Button("退出", role: .destructive) { ecard.logout() }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("会同时清除本机保存的一卡通账号密码及宿舍电量缓存")
-        }
-        .alert("切换宿舍", isPresented: $showRoomAlert) {
+        .fullScreenCover(isPresented: $showEcardLogin) { EcardLoginView(initialMode: ecardLoginInitialMode) }
+        .alert("修改宿舍号", isPresented: $showRoomAlert) {
             TextField("如 1-101", text: $roomDraft)
             Button("保存并查询") {
                 let room = roomDraft
@@ -416,33 +410,47 @@ private struct AccountManagementView: View {
 
     private var ecardAccountSection: some View {
         Section("缴费一卡通账号") {
-            if ecard.isLoggedIn {
-                LabeledContent("学号", value: ecard.username)
-                Button {
-                    roomDraft = ecard.roomNo
-                    showRoomAlert = true
-                } label: {
-                    LabeledContent {
-                        HStack(spacing: 4) {
-                            Text(ecard.roomNo.isEmpty ? "未设置" : ecard.roomNo)
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    } label: {
-                        Text("切换宿舍")
-                            .foregroundStyle(.primary)
+            Button {
+                ecardLoginInitialMode = nil
+                showEcardLogin = true
+            } label: {
+                LabeledContent {
+                    HStack(spacing: 4) {
+                        Text(ecard.queryMode == .publicQuery ? "免登录" : "登录查询")
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.tertiary)
                     }
-                }
-                Button("退出缴费一卡通", role: .destructive) { showEcardLogout = true }
-            } else {
-                Button {
-                    showEcardLogin = true
                 } label: {
-                    Label("登录缴费一卡通系统", systemImage: "bolt.circle")
+                    Text("查询方式")
+                        .foregroundStyle(.primary)
                 }
             }
+            .buttonStyle(.plain)
+
+            if ecard.queryMode == .login {
+                LabeledContent("学号", value: ecard.isLoggedIn ? ecard.username : "未登录")
+            }
+
+            Button {
+                roomDraft = ecard.roomNo
+                showRoomAlert = true
+            } label: {
+                LabeledContent {
+                    HStack(spacing: 4) {
+                        Text(ecard.roomNo.isEmpty ? "未设置" : ecard.roomNo)
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                } label: {
+                    Text("宿舍号")
+                        .foregroundStyle(.primary)
+                }
+            }
+            .buttonStyle(.plain)
         }
     }
 }
@@ -456,18 +464,23 @@ private struct DetailedSettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @ObservedObject private var notifications = AppNotifications.shared
+    @ObservedObject private var ecard = EcardStore.shared
 
     @State private var notifyEnabled = Prefs.notifyEnabled
     @State private var trendEnabled = Prefs.trendEnabled
+    @State private var balanceSilentEnabled = Prefs.silentRefreshBalance
     @State private var liveActivityEnabled = Prefs.liveActivityEnabled
     @State private var notifyDetailExpanded = false
     @State private var showFirstWeek = false
+
+    private var publicQueryMode: Bool { ecard.queryMode == .publicQuery }
 
     var body: some View {
         List {
             if model.timetable != nil {
                 timetableSettingsSection
             }
+            silentRefreshSection
             appearanceSection
             notifySection
             widgetSection
@@ -524,14 +537,39 @@ private struct DetailedSettingsView: View {
                         }
                     }
                 }
-
-                Toggle(isOn: Binding(
-                    get: { model.silentRefreshEnabled },
-                    set: { model.update(silentRefreshEnabled: $0) }
-                )) {
-                    Label("打开时静默刷新课表", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
-                }
             }
+        }
+    }
+
+    private var silentRefreshSection: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { model.silentRefreshEnabled },
+                set: { model.update(silentRefreshEnabled: $0) }
+            )) {
+                Label("教务课程表", systemImage: "calendar")
+            }
+
+            Toggle(isOn: $balanceSilentEnabled) {
+                Label("趣智校园余额", systemImage: "drop.fill")
+            }
+            .onChange(of: balanceSilentEnabled) { _, value in
+                Prefs.silentRefreshBalance = value
+            }
+
+            Toggle(isOn: Binding(
+                get: { ecard.silentRefreshEnabled && !publicQueryMode },
+                set: { if !publicQueryMode { ecard.setSilentRefreshEnabled($0) } }
+            )) {
+                Label("宿舍电费", systemImage: "bolt.fill")
+            }
+            .disabled(publicQueryMode)
+        } header: {
+            Text("打开时静默刷新")
+        } footer: {
+            Text(publicQueryMode
+                 ? "免登录查询模式下宿舍电费只能手动刷新。"
+                 : "打开 App 或回到前台时自动刷新，三项共用同一刷新时机；关闭后只能手动刷新。")
         }
     }
 
@@ -735,6 +773,7 @@ private struct ContactUsView: View {
 
 private struct VersionInfoView: View {
     @Environment(\.openURL) private var openURL
+    @ObservedObject private var updateMonitor = AppUpdateMonitor.shared
 
     @State private var checking = false
     @State private var updateAlertTitle = ""
@@ -743,11 +782,11 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0"
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "10"
     }
 
     var body: some View {
@@ -775,6 +814,25 @@ private struct VersionInfoView: View {
                 LabeledContent("当前版本", value: "v\(shortVersion)")
             }
 
+            if let latest = updateMonitor.availableVersion {
+                Section("最新版本") {
+                    LabeledContent("版本", value: "v\(latest)")
+                    if let notes = updateMonitor.availableReleaseNotes,
+                       !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(notes)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let url = updateMonitor.availableReleaseURL {
+                        Button {
+                            openURL(url)
+                        } label: {
+                            Label("前往 GitHub 查看下载", systemImage: "arrow.up.right")
+                        }
+                    }
+                }
+            }
+
             Section {
                 Button {
                     Task { await checkForUpdates() }
@@ -795,6 +853,10 @@ private struct VersionInfoView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("版本")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            // 每次进入版本页都强制静默刷新一次，保证版本号、更新日志和下载链接是最新的
+            await updateMonitor.refreshForVersionPage()
+        }
         .alert(updateAlertTitle, isPresented: $showUpdateAlert) {
             if let url = releasePageURL {
                 Button("前往 GitHub 查看") { openURL(url) }

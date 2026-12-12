@@ -96,7 +96,8 @@ final class Store {
         }
     }
 
-    var silentRefreshEnabled: Bool { defaults.bool(forKey: keySilent) }
+    /// 「打开时静默刷新 · 教务课程表」开关，默认开启
+    var silentRefreshEnabled: Bool { defaults.object(forKey: keySilent) as? Bool ?? true }
 
     func save(silentRefreshEnabled: Bool) {
         defaults.set(silentRefreshEnabled, forKey: keySilent)

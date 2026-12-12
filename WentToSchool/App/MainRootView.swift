@@ -146,15 +146,13 @@ struct MainRootView: View {
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            async let u: Void = updateMonitor.checkSilentlyIfNeeded()
-            async let e: Void = EcardStore.shared.refreshSilentlyIfNeeded()
-            _ = await (u, e)
+            await updateMonitor.checkSilentlyIfNeeded()
+            await runSilentRefresh()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30 * 60))
                 guard !Task.isCancelled else { break }
-                async let u2: Void = updateMonitor.checkSilentlyIfNeeded()
-                async let e2: Void = EcardStore.shared.refreshSilentlyIfNeeded()
-                _ = await (u2, e2)
+                await updateMonitor.checkSilentlyIfNeeded()
+                await runSilentRefresh()
             }
         }
         .modifier(ShowerLifecycleModifier(
@@ -177,6 +175,18 @@ struct MainRootView: View {
             openActiveShowerFromLiveActivity: openActiveShowerFromLiveActivity,
             setMinimized: { showerMinimized = $0 }
         ))
+    }
+
+    // MARK: - 统一静默刷新通道
+
+    /// 课表、趣智校园余额、宿舍电费共用同一个触发器与同一个 15 分钟节流，
+    /// 是否执行由「详细设置 → 打开时静默刷新」里的三个开关决定。
+    private func runSilentRefresh() async {
+        guard SilentRefreshGate.shared.shouldRun() else { return }
+        async let timetable: Void = academic.silentRefresh()
+        async let balance: Void = store.refreshBalanceSilently()
+        async let electricity: Void = EcardStore.shared.refreshSilentlyIfNeeded()
+        _ = await (timetable, balance, electricity)
     }
 
     // MARK: - 趣智校园服务装配
@@ -206,7 +216,8 @@ struct MainRootView: View {
         kickWatch.start()
         flow.startOrderWatch()
         // 余额/账单、个人信息、未支付账单并行拉取，不再互相阻塞
-        async let billsLoad: Void = store.loadIfNeeded()
+        // 余额交给统一静默刷新通道，账单/待补扣/账户资料在这里照常拉取
+        async let billsLoad: Void = store.loadIfNeeded(refreshBalances: false)
         async let profileLoad: Void = store.loadProfileIfNeeded()
         async let unpaidLoad: Void = deduct.load()
         async let settleLoad = flow.reconcileSettlements()
@@ -461,7 +472,7 @@ private struct ShowerLifecycleModifier: ViewModifier {
                     await AppNotifications.shared.refreshAuthorization()
                     await flow.reconcileOnResume()
                     await flow.reconcileSettlements()
-                    await store.reload(afterCurrent: true)
+                    await store.reload(afterCurrent: true, refreshBalances: false)
                     flow.startOrderWatch()
                 }
             }

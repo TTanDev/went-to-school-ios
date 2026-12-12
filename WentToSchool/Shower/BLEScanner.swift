@@ -611,7 +611,7 @@ extension BLEScanner: CBCentralManagerDelegate {
 
         let item = DiscoveredPeripheral(
             id: peripheral.identifier,
-            name: peripheral.name ?? localName ?? "(无名称)",
+            name: localName ?? peripheral.name ?? "(无名称)",
             rssi: rssiValue == 127 ? 0 : rssiValue,
             serviceUUIDs: serviceUUIDs,
             manufacturerData: manufacturer,

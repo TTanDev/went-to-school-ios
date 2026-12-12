@@ -25,6 +25,7 @@ struct LifeView: View {
 
     @State private var showQuzhiLogin = false
     @State private var showEcardLogin = false
+    @State private var ecardLoginInitialMode: EcardQueryMode?
     @State private var showRoomAlert = false
     @State private var roomDraft = ""
     @State private var trendEnabled = Prefs.trendEnabled
@@ -78,7 +79,7 @@ struct LifeView: View {
                     await store.reload()
                     await deduct.load()
                 }
-                if ecard.isLoggedIn && !ecard.roomNo.isEmpty {
+                if (ecard.isLoggedIn || ecard.queryMode == .publicQuery) && !ecard.roomNo.isEmpty {
                     await ecard.refresh()
                 }
                 if model.hasCredential && model.grades != nil {
@@ -92,7 +93,7 @@ struct LifeView: View {
                 QuzhiLoginView()
             }
             .fullScreenCover(isPresented: $showEcardLogin) {
-                EcardLoginView()
+                EcardLoginView(initialMode: ecardLoginInitialMode)
             }
             .alert("设置宿舍号", isPresented: $showRoomAlert) {
                 TextField("如 1-101", text: $roomDraft)
@@ -110,7 +111,7 @@ struct LifeView: View {
         }
         .task(id: session.isLoggedIn) {
             guard session.isLoggedIn else { return }
-            await store.loadIfNeeded()
+            await store.loadIfNeeded(refreshBalances: false)
             await deduct.load()
         }
     }
@@ -280,11 +281,20 @@ struct LifeView: View {
         .padding(.vertical, 2)
     }
 
-    // MARK: - 宿舍电费（缴费一卡通）
+    // MARK: - 宿舍电费（缴费一卡通 / 免登录公共查询）
+
+    private var electricitySubtitle: String {
+        let room = ecard.roomNo.isEmpty ? "尚未设置宿舍号" : "宿舍 \(ecard.roomNo)"
+        return ecard.queryMode == .publicQuery ? "免登录查询 · \(room)" : room
+    }
+
+    private var needsPublicEndpoint: Bool {
+        ecard.queryMode == .publicQuery && !ecard.publicEndpointReady
+    }
 
     private var electricitySection: some View {
         Section {
-            if ecard.isLoggedIn {
+            if ecard.queryMode == .publicQuery || ecard.isLoggedIn {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .center, spacing: 10) {
                         ZStack {
@@ -299,7 +309,7 @@ struct LifeView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("宿舍电费")
                                 .font(.headline)
-                            Text(ecard.roomNo.isEmpty ? "尚未设置宿舍号" : "宿舍 \(ecard.roomNo)")
+                            Text(electricitySubtitle)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -334,13 +344,26 @@ struct LifeView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(ecard.reading?.remainingText ?? "-- 度")
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .monospacedDigit()
+                        HStack(alignment: .bottom, spacing: 5) {
+                            Text(ecard.reading?.remainingText ?? "-- 度")
+                                .font(.system(size: 34, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                            if let delta = ecard.deltaText {
+                                Text(delta)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         if let err = ecard.errorMessage {
                             Text(err)
                                 .font(.caption)
                                 .foregroundStyle(.red)
+                        } else if needsPublicEndpoint {
+                            Button("请先在「缴费一卡通 → 免登录」获取查询接口") {
+                                ecardLoginInitialMode = nil
+                                showEcardLogin = true
+                            }
+                            .font(.caption)
                         } else if let updated = ecard.reading?.updatedAt {
                             Text("上次查询：\(updated.formatted(.dateTime.month().day().hour().minute()))")
                                 .font(.caption)
@@ -380,6 +403,7 @@ struct LifeView: View {
                     }
 
                     Button {
+                        ecardLoginInitialMode = .login
                         showEcardLogin = true
                     } label: {
                         Text("登录缴费一卡通系统")

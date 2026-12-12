@@ -55,9 +55,6 @@ final class AppModel: ObservableObject {
             }
         } ?? .empty
         if saved != nil { syncWidgetSnapshot() }
-        if silentRefreshEnabled, username != nil, saved != nil {
-            Task { await silentRefresh() }
-        }
     }
 
     var hasCredential: Bool { (username ?? "").isEmpty == false }

@@ -432,9 +432,17 @@ final class ShowerFlow: ObservableObject {
             startTimer()
 
         case .inUseByOthers:
-            openingOccupied = true
             mqtt.disconnect()
-            errorMessage = "该设备正在被他人使用"
+            if !allowNewOrder && ActiveOrderStore.find(sn) == nil {
+                // 恢复场景：服务端已明确说不是我们的订单，刷新列表给提示，别再弹错误让用户反复点
+                restoredOrders = ActiveOrderStore.all()
+                deviceOwner[sn] = false
+                settlementRevision += 1
+                toast = "原订单已结束，设备当前被他人使用"
+            } else {
+                openingOccupied = true
+                errorMessage = "该设备正在被他人使用"
+            }
 
         case .deviceOffline:
             // 只有站在设备旁的人知道这台是不是蓝牙表 —— 必须问
@@ -451,8 +459,15 @@ final class ShowerFlow: ObservableObject {
 
         case let .failed(msg):
             mqtt.disconnect()
-            errorKind = .other
-            errorMessage = msg
+            if !allowNewOrder && ActiveOrderStore.find(sn) == nil {
+                restoredOrders = ActiveOrderStore.all()
+                deviceOwner.removeValue(forKey: sn)
+                settlementRevision += 1
+                toast = msg
+            } else {
+                errorKind = .other
+                errorMessage = msg
+            }
         }
     }
 
@@ -517,7 +532,7 @@ final class ShowerFlow: ObservableObject {
 
         if st.hasPendingSettle {
             let record = ActiveOrderStore.find(sn)
-            if let record {
+            if let record, !record.orderNo.isEmpty {
                 let observed = await CloudShower.queryOrderNo(snCode: sn, project: project)
                 guard workScope.isCurrent else { return }
                 // ⚠️ 蓝牙表在 `tcpDevice` 通道里**根本没有订单**，`queryOrderNo` 恒为空。
@@ -526,16 +541,11 @@ final class ShowerFlow: ObservableObject {
                 // 「无法确认设备上的原账单」——真机上就是这么卡死的。
                 // 只有云端确实返回了一个**不同的**订单号时才拒绝；
                 // 查不到（蓝牙表常态）就信任本地记录，它本来就是这台设备开出来的。
-                guard !record.orderNo.isEmpty,
-                      observed.isEmpty || observed == record.orderNo else {
+                guard BleSettlementCleanup.canSettlePendingOrder(localOrderNo: record.orderNo, serverOrderNo: observed) else {
                     ble.disconnect()
                     errorMessage = "无法确认设备上的原账单，请在官方 App 核对"
                     return
                 }
-                let startedAt = Prefs.startedAt(sn)
-                let elapsed = startedAt > 0 ? Int((Int64(Date().timeIntervalSince1970 * 1000) - startedAt) / 1000) : 0
-                _ = recordClosedOrder(snCode: sn, orderNo: record.orderNo, startedAt: startedAt,
-                    deviceName: record.deviceName, elapsed: elapsed, project: project)
             }
             // state=3/6：设备**已关阀但有遗留未结算记录**（上一笔结算失败留下的）。
             //
@@ -563,9 +573,26 @@ final class ShowerFlow: ObservableObject {
                 errorMessage = "账单已结清，设备清理未确认，请靠近后重试"
                 return
             }
-            if record != nil { markFinished(sn) }
+            if let record {
+                // 补结算**成功之后**才落待对账记录：结算失败却先记账，这一单会永远挂在待对账里
+                let startedAt = Prefs.startedAt(sn)
+                let elapsed = startedAt > 0 ? Int((Int64(Date().timeIntervalSince1970 * 1000) - startedAt) / 1000) : 0
+                let pending = recordClosedOrder(snCode: sn, orderNo: record.orderNo, startedAt: startedAt,
+                    deviceName: record.deviceName, elapsed: elapsed, project: project)
+                if let amount = settled.amount, amount.isFinite, amount > 0 {
+                    Prefs.recordConsume(sn, amount: amount, atMs: pending.consumptionTime)
+                    PendingSettlementStore.clear(pending)
+                }
+                markFinished(sn)
+                settlementRevision += 1
+                billSourceRevision += 1
+            }
             if !allowNewOrder {
-                toast = "设备已关闭，遗留账单已结清"
+                if let amount = settled.amount, amount.isFinite, amount > 0 {
+                    toast = "设备已关闭，本次消费 \(MoneyFormat.withSymbol(amount))"
+                } else {
+                    toast = "设备已关闭，遗留账单已结清"
+                }
                 return
             }
             // 补结算已清掉设备记录（state 回 0）。断开连接，让用户重新点一次开阀——
@@ -920,7 +947,7 @@ final class ShowerFlow: ObservableObject {
         toast = "热水器已关闭"
         // 界面已退出使用页，但控制锁继续覆盖重连、采集、上传、写回。
         // 新设备不能在这段时间复用同一个 BleSession。
-        if state.isIdle || (!confirmedConnection && state.hasPendingSettle) {
+        if state.isIdle {
             ble.disconnect()
             connectedBleSn = nil
             confirmedBleStart = nil
@@ -956,9 +983,9 @@ final class ShowerFlow: ObservableObject {
             return
         }
 
-        // ② 断开 → 重连
+        // ② 断开 → 冷却 → 重连（给设备从关阀落稳到待结算态留出窗口）
         ble.disconnect()
-        // 对齐 Android：无固定等待。BleSession 等旧连接终止事件后即可重连。
+        try? await Task.sleep(nanoseconds: 600_000_000)
         guard workScope.isCurrent else { return }
 
         var reconnected = await ble.connect(peripheral: p, using: central)
@@ -973,21 +1000,28 @@ final class ShowerFlow: ObservableObject {
             return
         }
 
-        // ③ 重新读状态 —— 要拿**新的** randomNumber / protocolType
-        var st: DeviceState?
-        for attempt in 1 ... 3 {
-            guard workScope.isCurrent else { return }
-            st = await ble.query(timeout: 4)
-            if st != nil { break }
-            AppLog.shared.w("第 \(attempt) 次 0x23 无应答，600ms 后重试")
-            if attempt < 3 { try? await Task.sleep(nanoseconds: 600_000_000) }
-        }
+        // ③ 重新读状态 —— 等设备从 state=1 落稳到待结算态，并拿**新的** randomNumber / protocolType
+        let st = await BleSettlementCleanup.waitForSettleState(
+            isCurrent: { self.workScope.isCurrent },
+            query: { await self.ble.query(timeout: 4) }
+        )
 
         guard workScope.isCurrent else { return }
-        guard let state = st, state.hasPendingSettle, !state.mac.isEmpty,
+        guard let state = st, !state.mac.isEmpty,
               state.mac.caseInsensitiveCompare(order.device.connectMac) == .orderedSame else {
-            AppLog.shared.w("结算重连后未确认目标设备及待结算状态，保留待对账")
+            AppLog.shared.w("结算重连后未确认目标设备状态，保留待对账")
             finishWithAmount(nil, order: pending, automatic: autoClosed)
+            return
+        }
+        if state.isIdle {
+            AppLog.shared.i("结算重连后设备已空闲，无需采集写回")
+            finishWithAmount(nil, order: pending, automatic: autoClosed)
+            return
+        }
+        guard state.hasPendingSettle else {
+            AppLog.shared.w("结算重连后设备状态未进入待结算（state=\(state.state)），保留待对账")
+            finishWithAmount(nil, order: pending, automatic: autoClosed)
+            toast = "阀门已关闭，但设备记录未结清，请靠近后重试"
             return
         }
 
@@ -1007,9 +1041,12 @@ final class ShowerFlow: ObservableObject {
             PendingSettlementStore.clear(pending)
         }
         finishWithAmount(result.amount, order: pending, automatic: autoClosed)
-        if !result.uploadAccepted {
+        if result.uploadAccepted && !result.recordCleared {
+            toast = "账单已结清，但设备清理未确认，请靠近设备再点一次"
+        } else if !result.uploadAccepted {
             // ⚠️ 蓝牙通道没有服务端兜底：不上报的话这一单会一直挂在预扣状态
             await reportFail(order)
+            toast = "阀门已关闭，但设备记录未结清，请靠近后重试"
         }
     }
 

@@ -164,9 +164,17 @@ final class AppDataStore: ObservableObject {
         await task.value
     }
 
-    func loadIfNeeded() async {
+    func loadIfNeeded(refreshBalances: Bool = true) async {
         guard !billsRefreshed else { return }
-        await reload()
+        await reload(refreshBalances: refreshBalances)
+    }
+
+    /// 只刷新余额、不拉账单；供「打开时静默刷新 · 趣智校园余额」使用
+    func refreshBalanceSilently() async {
+        guard Prefs.silentRefreshBalance, sessionIsCurrent else { return }
+        await BillService.refreshBalances()
+        guard sessionIsCurrent else { return }
+        balanceRevision = UUID()
     }
 
     /// 查台账。已经有结果就直接返回，不重复请求。
@@ -215,7 +223,7 @@ final class AppDataStore: ObservableObject {
     /// - Parameter afterCurrent: 结算刚发生时的调用。如果此刻已经有一次账单请求在跑，
     ///   那一次的结果里**还没有这笔新账单**，直接 `await` 它等于白等 ——
     ///   所以标一个「跑完再补一轮」，等前一次结束后拉一次完整的。
-    func reload(afterCurrent: Bool = false) async {
+    func reload(afterCurrent: Bool = false, refreshBalances: Bool = true) async {
         guard sessionIsCurrent else { return }
         if let billsTask {
             if afterCurrent { needsFollowUpBills = true }
@@ -231,7 +239,7 @@ final class AppDataStore: ObservableObject {
             }
             while self.sessionIsCurrent, !Task.isCancelled {
                 self.needsFollowUpBills = false
-                await self.refreshBills()
+                await self.refreshBills(refreshBalances: refreshBalances)
                 guard self.needsFollowUpBills else { break }
             }
         }
@@ -239,9 +247,11 @@ final class AppDataStore: ObservableObject {
         await task.value
     }
 
-    private func refreshBills() async {
+    private func refreshBills(refreshBalances: Bool) async {
         billsError = nil
-        await BillService.refreshBalances()
+        if refreshBalances {
+            await BillService.refreshBalances()
+        }
         guard sessionIsCurrent else { return }
         // 余额返回后立刻通知界面重绘，无需等待后续 3 个月账单全部拉完
         balanceRevision = UUID()

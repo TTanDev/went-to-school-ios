@@ -31,8 +31,8 @@ targets:
       properties:
         CFBundleDevelopmentRegion: zh_CN
         CFBundleDisplayName: 上了个学
-        CFBundleShortVersionString: "1.3.2"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "1.4.0"
+        CFBundleVersion: "10"
         CFBundleURLTypes:
           - CFBundleURLName: com.hualala.wenttoschool.widget
             CFBundleURLSchemes:
@@ -78,8 +78,8 @@ targets:
       properties:
         CFBundleDevelopmentRegion: zh_CN
         CFBundleDisplayName: 上了个学小组件
-        CFBundleShortVersionString: "1.3.2"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "1.4.0"
+        CFBundleVersion: "10"
         NSSupportsLiveActivities: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

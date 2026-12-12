@@ -9,18 +9,20 @@ final class AppUpdateMonitor: ObservableObject {
 
     @Published private(set) var availableVersion: String?
     @Published private(set) var availableReleaseURL: URL?
+    @Published private(set) var availableReleaseNotes: String?
     @Published var showUpdatePopup = false
 
     var hasUpdate: Bool { availableVersion != nil }
 
     var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0"
     }
 
     private let defaults = UserDefaults.standard
     private let keyPromptedVersion = "wts_update_prompted_version"
     private let keyCachedVersion = "wts_update_cached_version"
     private let keyCachedURL = "wts_update_cached_url"
+    private let keyCachedNotes = "wts_update_cached_notes"
     private let minSilentInterval: TimeInterval = 15 * 60
 
     private var lastCheckAt: Date?
@@ -29,6 +31,7 @@ final class AppUpdateMonitor: ObservableObject {
     private struct GitHubRelease: Decodable {
         let tag_name: String
         let name: String?
+        let body: String?
         let html_url: String
     }
 
@@ -44,6 +47,7 @@ final class AppUpdateMonitor: ObservableObject {
             if let urlStr = defaults.string(forKey: keyCachedURL) {
                 availableReleaseURL = URL(string: urlStr)
             }
+            availableReleaseNotes = defaults.string(forKey: keyCachedNotes)
         } else {
             clearCachedUpdate()
         }
@@ -61,16 +65,32 @@ final class AppUpdateMonitor: ObservableObject {
 
         do {
             let result = try await fetchLatestRelease()
-            applyRelease(latest: result.latest, htmlURL: result.htmlURL, allowPopup: true)
+            applyRelease(latest: result.latest, htmlURL: result.htmlURL, notes: result.notes, allowPopup: true)
         } catch {
             // 静默轮询失败不打扰用户
+        }
+    }
+
+    /// 每次进入「版本」页时调用：跳过节流强制刷新一次，只更新页面数据，不弹新版本弹窗
+    func refreshForVersionPage() async {
+        hydrateCachedState()
+        guard !checking else { return }
+        checking = true
+        lastCheckAt = Date()
+        defer { checking = false }
+
+        do {
+            let result = try await fetchLatestRelease()
+            applyRelease(latest: result.latest, htmlURL: result.htmlURL, notes: result.notes, allowPopup: false)
+        } catch {
+            // 刷新失败时保留缓存的版本信息，页面仍可手动检测
         }
     }
 
     func checkManually() async throws -> (latest: String, isNewer: Bool, htmlURL: URL?) {
         let result = try await fetchLatestRelease()
         let newer = Self.isVersion(result.latest, newerThan: currentVersion)
-        applyRelease(latest: result.latest, htmlURL: result.htmlURL, allowPopup: false)
+        applyRelease(latest: result.latest, htmlURL: result.htmlURL, notes: result.notes, allowPopup: false)
         return (result.latest, newer, result.htmlURL)
     }
 
@@ -81,12 +101,14 @@ final class AppUpdateMonitor: ObservableObject {
         showUpdatePopup = false
     }
 
-    private func applyRelease(latest: String, htmlURL: URL?, allowPopup: Bool) {
+    private func applyRelease(latest: String, htmlURL: URL?, notes: String?, allowPopup: Bool) {
         if Self.isVersion(latest, newerThan: currentVersion) {
             availableVersion = latest
             availableReleaseURL = htmlURL
+            availableReleaseNotes = notes
             defaults.set(latest, forKey: keyCachedVersion)
             defaults.set(htmlURL?.absoluteString, forKey: keyCachedURL)
+            defaults.set(notes, forKey: keyCachedNotes)
 
             let prompted = defaults.string(forKey: keyPromptedVersion)
             if allowPopup && prompted != latest {
@@ -100,12 +122,14 @@ final class AppUpdateMonitor: ObservableObject {
     private func clearCachedUpdate() {
         availableVersion = nil
         availableReleaseURL = nil
+        availableReleaseNotes = nil
         showUpdatePopup = false
         defaults.removeObject(forKey: keyCachedVersion)
         defaults.removeObject(forKey: keyCachedURL)
+        defaults.removeObject(forKey: keyCachedNotes)
     }
 
-    private func fetchLatestRelease() async throws -> (latest: String, htmlURL: URL?) {
+    private func fetchLatestRelease() async throws -> (latest: String, htmlURL: URL?, notes: String?) {
         guard let url = URL(string: "https://api.github.com/repos/TTanDev/went-to-school-ios/releases/latest") else {
             throw URLError(.badURL)
         }
@@ -119,7 +143,7 @@ final class AppUpdateMonitor: ObservableObject {
         }
         let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
         let latest = release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        return (latest, URL(string: release.html_url))
+        return (latest, URL(string: release.html_url), release.body)
     }
 
     static func isVersion(_ lhs: String, newerThan rhs: String) -> Bool {

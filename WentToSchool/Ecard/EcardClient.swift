@@ -17,6 +17,32 @@ struct ElectricityReading: Codable, Equatable, Sendable {
     let unitTitle: String
     let remainingText: String
     let updatedAt: Date
+    let value: Double?
+
+    init(
+        roomNo: String,
+        roomDisplayName: String,
+        unitTitle: String,
+        remainingText: String,
+        updatedAt: Date,
+        value: Double? = nil
+    ) {
+        self.roomNo = roomNo
+        self.roomDisplayName = roomDisplayName
+        self.unitTitle = unitTitle
+        self.remainingText = remainingText
+        self.updatedAt = updatedAt
+        self.value = value
+    }
+
+    /// 数值优先用接口给的值；登录查询只有「62.81度」这类文本时从文本里解析
+    var numericValue: Double? {
+        if let value { return value }
+        guard let range = remainingText.range(of: "-?\\d+(?:\\.\\d+)?", options: .regularExpression) else {
+            return nil
+        }
+        return Double(remainingText[range])
+    }
 }
 
 enum EcardError: LocalizedError {

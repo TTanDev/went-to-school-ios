@@ -137,6 +137,11 @@ enum Prefs {
         get { d.object(forKey: "trendEnabled") as? Bool ?? true }
         set { d.set(newValue, forKey: "trendEnabled") }
     }
+    /// 「打开时静默刷新 · 趣智校园余额」开关，默认开启
+    static var silentRefreshBalance: Bool {
+        get { d.object(forKey: "silentRefreshBalance") as? Bool ?? true }
+        set { d.set(newValue, forKey: "silentRefreshBalance") }
+    }
     /// `LAST_7_DAYS` / `THIS_MONTH`
     static var trendRange: String {
         get { d.string(forKey: "trendRange") ?? "LAST_7_DAYS" }
