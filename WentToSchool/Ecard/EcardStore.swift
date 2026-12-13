@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import WidgetKit
 
 enum EcardQueryMode: String {
     case login
@@ -20,6 +21,7 @@ final class EcardStore: ObservableObject {
     @Published private(set) var roomNo: String = ""
     @Published private(set) var reading: ElectricityReading?
     @Published private(set) var previousReading: ElectricityReading?
+    @Published private(set) var historyByRoom: [String: [ElectricityHistoryPoint]] = [:]
     @Published private(set) var queryMode: EcardQueryMode = .login
     @Published private(set) var silentRefreshEnabled: Bool = true
     @Published private(set) var publicEndpointReady: Bool = false
@@ -50,6 +52,7 @@ final class EcardStore: ObservableObject {
     private let keyRoom = "wts_ecard_room"
     private let keyReading = "wts_ecard_reading_v1"
     private let keyPreviousReading = "wts_ecard_previous_reading_v1"
+    private let keyHistoryByRoom = "wts_ecard_history_by_room_v1"
     private let keyQueryMode = "wts_ecard_query_mode"
     private let keySilent = "wts_ecard_silent_refresh"
     private let keyPublicBase = "wts_ecard_public_base"
@@ -76,6 +79,20 @@ final class EcardStore: ObservableObject {
            let decoded = try? JSONDecoder().decode(ElectricityReading.self, from: data) {
             previousReading = decoded
         }
+        if let data = defaults.data(forKey: keyHistoryByRoom),
+           let decoded = try? JSONDecoder().decode([String: [ElectricityHistoryPoint]].self, from: data) {
+            historyByRoom = decoded
+        }
+        // 迁移：旧版已有读数但历史表为空时补录进去
+        var migrated = false
+        for r in [previousReading, reading].compactMap({ $0 }) {
+            let key = r.roomNo.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !key.isEmpty, let val = r.numericValue, val.isFinite, (historyByRoom[key] ?? []).isEmpty {
+                historyByRoom[key] = [ElectricityHistoryPoint(value: val, recordedAt: r.updatedAt)]
+                migrated = true
+            }
+        }
+        if migrated { persistHistory() }
         queryMode = EcardQueryMode(rawValue: defaults.string(forKey: keyQueryMode) ?? "") ?? .login
         silentRefreshEnabled = defaults.object(forKey: keySilent) as? Bool ?? true
         cachedPublicBase = defaults.string(forKey: keyPublicBase)
@@ -85,6 +102,8 @@ final class EcardStore: ObservableObject {
         } else {
             defaults.removeObject(forKey: keyCooldownUntil)
         }
+        absorbWidgetRecords()
+        syncToWidget(reload: false)
     }
 
     /// 已保存的一卡通密码，仅用于在登录页回填输入框
@@ -96,6 +115,7 @@ final class EcardStore: ObservableObject {
         defaults.set(mode.rawValue, forKey: keyQueryMode)
         errorMessage = nil
         publicEndpointReady = cachedPublicBase != nil
+        syncToWidget(reload: true)
     }
 
     func setSilentRefreshEnabled(_ enabled: Bool) {
@@ -148,6 +168,7 @@ final class EcardStore: ObservableObject {
             defaults.removeObject(forKey: keyPreviousReading)
         }
         errorMessage = nil
+        syncToWidget(reload: true)
         await refresh()
     }
 
@@ -170,13 +191,23 @@ final class EcardStore: ObservableObject {
     }
 
     func refreshSilentlyIfNeeded(force: Bool = false) async {
-        guard silentRefreshEnabled, queryMode == .login else { return }
-        guard isLoggedIn else { return }
+        // 先吸收小组件在后台 6 小时整点刚拉取的读数，避免主 App 重复静默刷新
+        absorbWidgetRecords()
+        guard silentRefreshEnabled else { return }
+        if queryMode == .login {
+            guard isLoggedIn else { return }
+        }
         let targetRoom = roomNo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !targetRoom.isEmpty, !loading else { return }
         let now = Date()
-        if !force, let last = lastSilentRefreshAt, now.timeIntervalSince(last) < minSilentInterval {
-            return
+        if !force {
+            if ElectricityWidgetStore.isRefreshInFlight(for: targetRoom, now: now) { return }
+            let latestSuccess = [lastSilentRefreshAt, reading?.roomNo == targetRoom ? reading?.updatedAt : nil]
+                .compactMap { $0 }
+                .max()
+            if let latest = latestSuccess, now.timeIntervalSince(latest) < minSilentInterval {
+                return
+            }
         }
         lastSilentRefreshAt = now
         await refresh(silent: true)
@@ -184,7 +215,7 @@ final class EcardStore: ObservableObject {
 
     func refresh(silent: Bool = false) async {
         if queryMode == .publicQuery {
-            await queryPublic()
+            await queryPublic(silent: silent)
             return
         }
         guard isLoggedIn else { return }
@@ -232,32 +263,48 @@ final class EcardStore: ObservableObject {
     }
 
     @discardableResult
-    private func queryPublic() async -> Bool {
+    private func queryPublic(silent: Bool = false) async -> Bool {
         let room = roomNo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !room.isEmpty else {
-            errorMessage = "请先设置宿舍号（如 1-101）"
+            if !silent { errorMessage = "请先设置宿舍号（如 1-101）" }
             return false
         }
         let now = Date()
         if let until = quotaCooldownUntil, until > now {
-            let minutes = Int(until.timeIntervalSince(now) / 60) + 1
-            errorMessage = "当前查询人数过多，请 \(minutes) 分钟后再试"
+            if !silent {
+                let minutes = Int(until.timeIntervalSince(now) / 60) + 1
+                errorMessage = "当前查询人数过多，请 \(minutes) 分钟后再试"
+            }
             return false
         }
-        let fresh = nextFresh(now)
+        guard !loading else { return false }
+        let fresh = silent ? false : nextFresh(now)
         loading = true
-        errorMessage = nil
-        defer { loading = false }
+        if !silent { errorMessage = nil }
+        ElectricityWidgetStore.beginRefreshLease(for: room)
+        defer {
+            loading = false
+            ElectricityWidgetStore.endRefreshLease()
+        }
         do {
             let result = try await PublicElectricityClient.query(room: room, fresh: fresh, preferredBase: cachedPublicBase)
             cachedPublicBase = result.baseURL
             defaults.set(result.baseURL, forKey: keyPublicBase)
             publicEndpointReady = true
+            lastSilentRefreshAt = Date()
             saveReading(result.reading)
-            defaults.set(Date().timeIntervalSince1970, forKey: keyLastManualSuccessAt)
+            if !silent {
+                defaults.set(Date().timeIntervalSince1970, forKey: keyLastManualSuccessAt)
+            }
             return true
         } catch {
-            applyPublicError(error)
+            if !silent || reading == nil {
+                applyPublicError(error)
+            } else if let publicError = error as? PublicQueryError, publicError.retryAfterSeconds > 0 {
+                let until = Date().addingTimeInterval(TimeInterval(publicError.retryAfterSeconds))
+                quotaCooldownUntil = until
+                defaults.set(until, forKey: keyCooldownUntil)
+            }
             return false
         }
     }
@@ -293,25 +340,86 @@ final class EcardStore: ObservableObject {
         }
     }
 
+    /// 获取指定宿舍号的历史查询记录（按时间升序）
+    func history(for room: String) -> [ElectricityHistoryPoint] {
+        let key = room.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return [] }
+        return (historyByRoom[key] ?? []).sorted { $0.recordedAt < $1.recordedAt }
+    }
+
     func logout() {
+        // 仅注销登录态与凭据，保留按宿舍号入库的电费历史查询记录
         deleteKeychain(account: "username")
         deleteKeychain(account: "password")
-        defaults.removeObject(forKey: keyRoom)
-        defaults.removeObject(forKey: keyReading)
-        defaults.removeObject(forKey: keyPreviousReading)
         defaults.removeObject(forKey: keyLastManualQueryAt)
         defaults.removeObject(forKey: keyLastManualSuccessAt)
         cachedSession = nil
         username = ""
-        roomNo = ""
-        reading = nil
-        previousReading = nil
         errorMessage = nil
         isLoggedIn = false
+        syncToWidget(reload: true)
     }
 
-    /// 写入一次成功查询的结果：旧的当前值降为「上一次」，再往前的记录只在这一步才被丢弃，
-    /// 查询失败时两份记录都原样保留。
+    /// 吸收小组件后台 6 小时定时拉取到的电量记录，并入对应宿舍的历史折线图。
+    func absorbWidgetRecords() {
+        let pending = ElectricityWidgetStore.consumePendingRecords()
+        guard !pending.isEmpty else { return }
+        var changed = false
+        for rec in pending {
+            let key = rec.roomNo.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty, rec.value.isFinite else { continue }
+            var list = historyByRoom[key] ?? []
+            let point = ElectricityHistoryPoint(value: rec.value, recordedAt: rec.recordedAt)
+            if let last = list.last,
+               abs(last.recordedAt.timeIntervalSince(point.recordedAt)) < 1,
+               abs(last.value - point.value) < 0.0001 {
+                continue
+            }
+            list.append(point)
+            let cutoff = Date().addingTimeInterval(-30 * 24 * 3600)
+            list = list.filter { $0.recordedAt >= cutoff }.sorted { $0.recordedAt < $1.recordedAt }
+            if list.count > 200 { list = Array(list.suffix(200)) }
+            historyByRoom[key] = list
+            changed = true
+            if key == roomNo, (reading == nil || rec.recordedAt > (reading?.updatedAt ?? .distantPast)) {
+                let old = reading
+                let prev = (old != nil && old?.roomNo == key) ? old : previousReading
+                let newReading = ElectricityReading(
+                    roomNo: key,
+                    roomDisplayName: old?.roomDisplayName ?? "宿舍 \(key)",
+                    unitTitle: "剩余电量",
+                    remainingText: String(format: "%.2f度", rec.value),
+                    updatedAt: rec.recordedAt,
+                    value: rec.value
+                )
+                reading = newReading
+                previousReading = prev
+                if let data = try? JSONEncoder().encode(newReading) { defaults.set(data, forKey: keyReading) }
+                if let prev, let data = try? JSONEncoder().encode(prev) { defaults.set(data, forKey: keyPreviousReading) }
+            }
+        }
+        if changed { persistHistory() }
+    }
+
+    private func syncToWidget(reload: Bool) {
+        let snap = ElectricityWidgetSnapshot(
+            queryMode: queryMode.rawValue,
+            roomNo: roomNo,
+            remainingText: reading?.remainingText,
+            value: reading?.numericValue,
+            previousValue: (previousReading?.roomNo == reading?.roomNo) ? previousReading?.numericValue : nil,
+            updatedAt: reading?.updatedAt,
+            publicBaseURL: cachedPublicBase,
+            quotaCooldownUntil: quotaCooldownUntil,
+            errorMessage: nil
+        )
+        ElectricityWidgetStore.write(snap)
+        if reload {
+            WidgetCenter.shared.reloadTimelines(ofKind: "WtsElectricity")
+        }
+    }
+
+    /// 写入一次成功查询的结果：旧的当前值降为「上一次」，并按宿舍号追加进历史记录。
     private func saveReading(_ r: ElectricityReading) {
         let old = reading
         let previous = (old != nil && old?.roomNo == r.roomNo) ? old : nil
@@ -325,6 +433,35 @@ final class EcardStore: ObservableObject {
             defaults.set(data, forKey: keyPreviousReading)
         } else {
             defaults.removeObject(forKey: keyPreviousReading)
+        }
+        appendHistory(for: r)
+        syncToWidget(reload: true)
+    }
+
+    private func appendHistory(for r: ElectricityReading) {
+        let key = r.roomNo.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, let val = r.numericValue, val.isFinite else { return }
+        var list = historyByRoom[key] ?? []
+        let point = ElectricityHistoryPoint(value: val, recordedAt: r.updatedAt)
+        if let last = list.last,
+           abs(last.recordedAt.timeIntervalSince(point.recordedAt)) < 1,
+           abs(last.value - point.value) < 0.0001 {
+            return
+        }
+        list.append(point)
+        // 仅保留最近 30 天内最多 200 条，防止长期堆积
+        let cutoff = Date().addingTimeInterval(-30 * 24 * 3600)
+        list = list.filter { $0.recordedAt >= cutoff }.sorted { $0.recordedAt < $1.recordedAt }
+        if list.count > 200 {
+            list = Array(list.suffix(200))
+        }
+        historyByRoom[key] = list
+        persistHistory()
+    }
+
+    private func persistHistory() {
+        if let data = try? JSONEncoder().encode(historyByRoom) {
+            defaults.set(data, forKey: keyHistoryByRoom)
         }
     }
 

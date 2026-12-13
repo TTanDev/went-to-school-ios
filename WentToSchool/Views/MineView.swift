@@ -23,7 +23,7 @@ struct MineView: View {
     @State private var diffForSheet: TimetableDiff?
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.1"
     }
 
     private var accountSummaryText: String {
@@ -558,18 +558,15 @@ private struct DetailedSettingsView: View {
             }
 
             Toggle(isOn: Binding(
-                get: { ecard.silentRefreshEnabled && !publicQueryMode },
-                set: { if !publicQueryMode { ecard.setSilentRefreshEnabled($0) } }
+                get: { ecard.silentRefreshEnabled },
+                set: { ecard.setSilentRefreshEnabled($0) }
             )) {
                 Label("宿舍电费", systemImage: "bolt.fill")
             }
-            .disabled(publicQueryMode)
         } header: {
             Text("打开时静默刷新")
         } footer: {
-            Text(publicQueryMode
-                 ? "免登录查询模式下宿舍电费只能手动刷新。"
-                 : "打开 App 或回到前台时自动刷新，三项共用同一刷新时机；关闭后只能手动刷新。")
+            Text("关闭后只能手动刷新")
         }
     }
 
@@ -782,7 +779,7 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.1"
     }
 
     private var buildNumber: String {

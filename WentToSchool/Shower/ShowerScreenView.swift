@@ -31,7 +31,7 @@ struct ShowerScreenView: View {
     }
 
     /// 设备编号：取设备名最后一个全角括号之后的房间段。
-    /// 之前用 suffix(6) 截断，会切在「）」中间显示出「）103」——bug 修复。
+    /// 之前用 suffix(6) 截断，会切在「）」中间显示出「）101」——bug 修复。
     private var deviceTag: String {
         let parts = location.components(separatedBy: "）")
         if parts.count > 1, let last = parts.last, !last.isEmpty { return last }

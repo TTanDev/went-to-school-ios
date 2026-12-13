@@ -97,36 +97,42 @@ struct DeviceGlyph: View {
 
 // MARK: - Toast
 
-/// 轻提示。Android 用自己的 `LinYuToast`（圆角深色胶囊 + 淡入淡出），
-/// 这里用同样的视觉，挂在窗口顶层。
-struct LinYuToast: View {
+/// 顶部轻提示气泡，全 App 共用（用水提示、设置提示等）。
+/// 背景跟随外观主题：浅色纯白、深色纯黑；靠细描边与页面背景区分边界。
+///
+/// ⚠️ 不要加阴影：模糊阴影在弹出/收起动画里每帧重算、还把光栅化范围撑大，动画会掉帧；
+/// 换成无模糊的偏移投影又会在气泡下方露出硬边。只靠描边即可。
+struct WtsToast: View {
     let message: String
-    let isDark: Bool
+    @Environment(\.isDarkMode) private var isDark
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image("AppLogo")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 32, height: 32)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(width: 26, height: 26)
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             // ⚠️ 必须单行：多行会把气泡撑成方块，弹出位置也跟着跳
             Text(message)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundColor(.white)
+                .foregroundStyle(isDark ? Color.white : Color.black)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .truncationMode(.tail)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .background(Color(hex: 0x1F2937))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
-        .padding(.horizontal, 24)
-        // 宽度上限：超长文案（「已绑定寝室：龙川北苑-3号楼南-3层-320」）要能截断
-        .frame(maxWidth: 420, alignment: .center)
+        .padding(.leading, 12)
+        .padding(.trailing, 18)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(isDark ? Color.black : Color.white)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(isDark ? Color.white.opacity(0.25) : Color.black.opacity(0.10), lineWidth: 1)
+        )
+        // 外边距与宽度上限由调用方放在光栅化之外，避免把透明区域一起光栅化
     }
 }
 

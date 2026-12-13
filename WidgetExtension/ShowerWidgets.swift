@@ -6,17 +6,23 @@ import os
 import UIKit
 #endif
 
+// MARK: - 洗刷刷小组件配置与交互（上了个学自研浅/深色自适应风格）
+
 enum WidgetSlot: String, AppEnum {
     case one = "1", two = "2", three = "3", four = "4"
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "独立设置"
-    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [.one: "设置一", .two: "设置二", .three: "设置三", .four: "设置四"]
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .one: "设置一", .two: "设置二", .three: "设置三", .four: "设置四"
+    ]
 }
+
 @available(iOS 17.0, *)
-struct LinYuWidgetConfiguration: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "淋浴小组件"
-    static var description = IntentDescription("不同设置可分别选择设备和页面")
+struct ShowerWidgetConfig: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "洗刷刷小组件"
+    static var description = IntentDescription("不同位置可分别选择设备与显示页")
     @Parameter(title: "独立设置", default: .one) var slot: WidgetSlot
 }
+
 struct WidgetPageIntent: AppIntent {
     static var title: LocalizedStringResource = "切换小组件页面"
     @Parameter(title: "设置") var slot: String
@@ -24,7 +30,6 @@ struct WidgetPageIntent: AppIntent {
     init() {}
     init(slot: String, page: Int) { self.slot = slot; self.page = page }
     func perform() async throws -> some IntentResult {
-        let started = Date()
         let snapshot = WidgetSharedStore.read()
         var value = WidgetSharedStore.selection(slot, owner: snapshot.owner)
         let target = min(2, max(0, page))
@@ -32,11 +37,10 @@ struct WidgetPageIntent: AppIntent {
         value.owner = snapshot.owner
         value.tab = target
         WidgetSharedStore.select(value, slot: slot)
-        Logger(subsystem: "com.hualala.wenttoschool", category: "Widget").info("切页缓存写入耗时 \(Date().timeIntervalSince(started) * 1000) ms，页面 \(page)")
-        // Button(intent:) 完成后系统会刷新当前组件，无需额外重载所有组件。
         return .result()
     }
 }
+
 struct WidgetPickIntent: AppIntent {
     static var title: LocalizedStringResource = "选用设备"
     @Parameter(title: "设置") var slot: String
@@ -51,283 +55,451 @@ struct WidgetPickIntent: AppIntent {
         return .result()
     }
 }
-struct LinYuWidgetEntry: TimelineEntry {
+
+struct ShowerWidgetEntry: TimelineEntry {
     var date: Date
     var snapshot: WidgetSnapshot
     var slot: String
     var selection: WidgetSharedStore.Selection
 }
+
 @available(iOS 17.0, *)
-struct LinYuWidgetProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> LinYuWidgetEntry { entry("1") }
-    func snapshot(for configuration: LinYuWidgetConfiguration, in context: Context) async -> LinYuWidgetEntry { entry(configuration.slot.rawValue) }
-    func timeline(for configuration: LinYuWidgetConfiguration, in context: Context) async -> Timeline<LinYuWidgetEntry> {
-        let current = entry(configuration.slot.rawValue)
+struct ShowerWidgetProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> ShowerWidgetEntry { previewEntry() }
+
+    func snapshot(for configuration: ShowerWidgetConfig, in context: Context) async -> ShowerWidgetEntry {
+        // 小组件画廊预览时一律展示通用占位（1-101），绝不暴露真实宿舍号
+        if context.isPreview { return previewEntry() }
+        return liveEntry(configuration.slot.rawValue)
+    }
+
+    func timeline(for configuration: ShowerWidgetConfig, in context: Context) async -> Timeline<ShowerWidgetEntry> {
+        let current = liveEntry(configuration.slot.rawValue)
         var entries = [current]
         if current.snapshot.busy {
-            var unknown = current
-            unknown.date = Date().addingTimeInterval(31)
-            entries.append(unknown)
+            var settled = current
+            settled.date = Date().addingTimeInterval(31)
+            entries.append(settled)
         }
         return Timeline(entries: entries, policy: .after(Date().addingTimeInterval(900)))
     }
-    private func entry(_ slot: String) -> LinYuWidgetEntry {
-        let started = Date()
+
+    private func liveEntry(_ slot: String) -> ShowerWidgetEntry {
         let snapshot = WidgetSharedStore.read()
         let selection = WidgetSharedStore.selection(slot, owner: snapshot.owner)
-        Logger(subsystem: "com.hualala.wenttoschool", category: "Widget").info("时间线缓存读取耗时 \(Date().timeIntervalSince(started) * 1000) ms，页面 \(selection.tab)")
-        return .init(date: Date(), snapshot: snapshot, slot: slot, selection: selection)
+        return ShowerWidgetEntry(date: Date(), snapshot: snapshot, slot: slot, selection: selection)
+    }
+
+    private func previewEntry() -> ShowerWidgetEntry {
+        let sampleDevice = WidgetDevice(
+            id: "PREVIEW",
+            name: "1-101 卫生间热水器",
+            detail: "卫生间热水器",
+            emoji: "🚿",
+            rssi: -52,
+            running: false,
+            occupied: false,
+            lastConsume: 1.80
+        )
+        let sampleBill = WidgetBill(
+            name: "1-101 卫生间热水器",
+            emoji: "🚿",
+            time: "12-13 20:15",
+            money: "¥ 1.80",
+            deviceSN: "PREVIEW",
+            detail: "卫生间热水器",
+            amount: 1.80
+        )
+        let snap = WidgetSnapshot(
+            owner: "preview",
+            token: "preview",
+            date: Date(),
+            lastDevice: "PREVIEW",
+            devices: [sampleDevice],
+            nearbyIDs: ["PREVIEW"],
+            bills: [sampleBill],
+            balance: "¥ 24.50",
+            balanceTitle: "趣智校园余额",
+            busy: false
+        )
+        return ShowerWidgetEntry(
+            date: Date(),
+            snapshot: snap,
+            slot: "1",
+            selection: .init(owner: "preview", device: "PREVIEW", tab: 0)
+        )
     }
 }
 
-private struct Glass: ViewModifier {
-    var radius: CGFloat = 15
-    var stopping = false
-    func body(content: Content) -> some View {
-        content.background(stopping ? Color(red: 239/255, green: 68/255, blue: 68/255).opacity(0.22) : .white.opacity(0.10), in: RoundedRectangle(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(.white.opacity(0.16), lineWidth: 1))
+// MARK: - 视觉风格与组件视图
+
+private struct WtsShowerWidgetView: View {
+    @Environment(\.colorScheme) private var scheme
+    let entry: ShowerWidgetEntry
+    let isWide: Bool
+
+    private var snap: WidgetSnapshot { entry.snapshot }
+    private var isLoggedIn: Bool { !snap.owner.isEmpty }
+    private var device: WidgetDevice? { snap.displayedDevice(entry.selection.device) }
+    private var nearbyDevices: [WidgetDevice] {
+        let ids = Set(snap.nearbyIDs)
+        return snap.devices.filter { ids.contains($0.id) }
     }
-}
-/// 对照 Android res/drawable/ic_widget_*.xml 的 24×24 描边路径。
-private struct AndroidWidgetGlyph: View {
-    let kind: String
-    var body: some View {
-        GeometryReader { geo in
-            glyph.strokedPath(StrokeStyle(lineWidth: kind == "power" || kind == "stop" ? 2.4 : 2.2, lineCap: .round, lineJoin: .round))
-                .applying(CGAffineTransform(scaleX: geo.size.width / 24, y: geo.size.height / 24)).fill(.white)
+    private var tab: Int { isWide ? min(2, max(0, entry.selection.tab)) : 0 }
+    private var accentBlue: Color { Color(red: 31/255, green: 106/255, blue: 242/255) }
+
+    private var cardSurface: Color {
+        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.045)
+    }
+    private var cardBorder: Color {
+        scheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.06)
+    }
+    private var bgGradient: LinearGradient {
+        if scheme == .dark {
+            return LinearGradient(
+                colors: [Color(red: 18/255, green: 24/255, blue: 38/255), Color(red: 13/255, green: 18/255, blue: 28/255)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
         }
+        return LinearGradient(
+            colors: [Color(red: 244/255, green: 248/255, blue: 255/255), Color(red: 235/255, green: 242/255, blue: 252/255)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
-    private var glyph: Path {
-        var p = Path()
-        switch kind {
-        case "bluetooth":
-            p.move(to: CGPoint(x: 6.5, y: 6.5))
-            for point in [CGPoint(x: 17.5, y: 17.5), CGPoint(x: 12, y: 23), CGPoint(x: 12, y: 1), CGPoint(x: 17.5, y: 6.5), CGPoint(x: 6.5, y: 17.5)] { p.addLine(to: point) }
-        case "clock":
-            p.addEllipse(in: CGRect(x: 2, y: 2, width: 20, height: 20))
-            p.move(to: CGPoint(x: 12, y: 6)); p.addLine(to: CGPoint(x: 12, y: 12)); p.addLine(to: CGPoint(x: 16, y: 14))
-        case "card":
-            p.addRoundedRect(in: CGRect(x: 2, y: 5, width: 20, height: 14), cornerSize: CGSize(width: 2, height: 2))
-            p.move(to: CGPoint(x: 2, y: 10)); p.addLine(to: CGPoint(x: 22, y: 10))
-        case "stop":
-            p.addRoundedRect(in: CGRect(x: 6, y: 6, width: 12, height: 12), cornerSize: CGSize(width: 2, height: 2))
-        default:
-            p.addArc(center: CGPoint(x: 12, y: 13), radius: 9, startAngle: .degrees(-45), endAngle: .degrees(225), clockwise: false)
-            p.move(to: CGPoint(x: 12, y: 2)); p.addLine(to: CGPoint(x: 12, y: 12))
+
+    private func commandURL(_ kind: WidgetCommandKind, deviceId: String = "") -> URL? {
+        var c = URLComponents()
+        c.scheme = "wenttoschool-widget"
+        c.host = "command"
+        c.queryItems = [
+            .init(name: "kind", value: kind.rawValue),
+            .init(name: "device", value: deviceId),
+            .init(name: "owner", value: snap.owner),
+            .init(name: "token", value: snap.token),
+            .init(name: "slot", value: entry.slot)
+        ]
+        return c.url
+    }
+
+    private var statusInfo: (text: String, color: Color) {
+        if snap.busy { return ("同步中", .orange) }
+        guard let d = device else { return ("待绑定", .secondary) }
+        if d.running { return ("使用中", accentBlue) }
+        if d.occupied { return ("占用中", .orange) }
+        return ("空闲", Color(red: 34/255, green: 197/255, blue: 94/255))
+    }
+
+    private var lastConsumeText: String {
+        guard let d = device else { return snap.balance }
+        let amt = WidgetDisplayPolicy.lastConsume(cached: d.lastConsume, device: d, bills: snap.bills)
+        if amt > 0 { return String(format: "¥ %.2f", amt) }
+        return snap.bills.first?.money ?? "¥ --"
+    }
+
+    private func shortDeviceName(_ raw: String) -> String {
+        if let idx = raw.range(of: "）", options: .backwards) {
+            let tail = String(raw[idx.upperBound...]).trimmingCharacters(in: .whitespaces)
+            if !tail.isEmpty { return tail }
         }
-        return p
+        return raw
     }
-}
-@available(iOS 17.0, *)
-struct LinYuWidgetView: View {
-    let entry: LinYuWidgetEntry
-    let layout: String
-    private var snapshot: WidgetSnapshot { entry.snapshot }
-    private var device: WidgetDevice? { snapshot.displayedDevice(entry.selection.device) }
-    private var staleBusy: Bool { snapshot.busy && entry.date.timeIntervalSince(snapshot.date) > 30 }
-    private var stateColor: Color { device?.running == true ? Color(red: 0.376, green: 0.647, blue: 0.98) : device?.occupied == true ? .orange : Color(red: 0.29, green: 0.87, blue: 0.50) }
-    private func url(_ kind: WidgetCommandKind) -> URL { WidgetCommand.url(kind, snapshot: snapshot, device: device) }
-    @ViewBuilder private func destination<Content: View>(_ target: URL, @ViewBuilder label: () -> Content) -> some View {
-        // Apple 的场景链接接口支持 systemSmall 及更大组件的多个 Link。
-        // 所有尺寸统一经 onOpenURL 交付目标；不依赖重签后 Intent 的进程选择。
-        Link(destination: target, label: label)
-    }
-    private var action: WidgetCommandKind {
-        if staleBusy { return .refresh }
-        if snapshot.owner.isEmpty { return .home }
-        guard let device else { return .nearby }
-        return device.running ? .stop : .start
-    }
-    private var title: String {
-        if snapshot.owner.isEmpty { return snapshot.emptyTitle }
-        guard let device else { return "请先选择设备" }
-        return layout == "panel" ? String(device.name.split(separator: " ").last ?? Substring(device.name)) : device.name
-    }
+
     var body: some View {
         Group {
-            if layout == "panel" { panel }
-            else { wide }
-        }
-        .padding(layout == "panel" ? 12 : 0)
-        .foregroundStyle(.white)
-        .font(.system(size: 12))
-        .buttonStyle(.plain)
-        .containerBackground(for: .widget) {
-            Color(red: 15/255, green: 23/255, blue: 32/255)
-                // iOS 会把透明背景合成到系统材质上，浅色下发白；固定底色保持白字对比度。
-                .overlay(LinearGradient(colors: [.white.opacity(0.13), .white.opacity(0.045)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(LinearGradient(stops: [.init(color: .white.opacity(0.20), location: 0), .init(color: .white.opacity(0.05), location: 0.45), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                .overlay(ContainerRelativeShape().strokeBorder(.white.opacity(0.18), lineWidth: 1))
-        }
-        .widgetURL(url(entry.selection.tab == 2 && layout == "wide" ? .bills : .home))
-        .transition(.identity)
-        .contentTransition(.identity)
-        .animation(nil, value: entry.selection.tab)
-        .transaction { $0.animation = nil; $0.disablesAnimations = true }
-        .privacySensitive()
-    }
-    private var header: some View {
-        HStack(spacing: 4) {
-            if device != nil { Circle().fill(stateColor).frame(width: 6, height: 6) }
-            Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).truncationMode(.head)
-            Spacer(minLength: 0)
-            if device != nil {
-                Text(device?.running == true ? "● 使用中" : device?.occupied == true ? "● 占用中" : "● 空闲")
-                    .font(.system(size: 10)).foregroundStyle(stateColor).fixedSize()
-                    .padding(.horizontal, 5).padding(.vertical, 3)
-                    .background(stateColor.opacity(0.14), in: Capsule())
-                    .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1))
-            }
-        }
-    }
-    private var readout: some View {
-        destination(url(device?.running == true ? .stop : .bills)) {
-          VStack(spacing: 5) {
-            if staleBusy { Text("状态未知，请刷新").multilineTextAlignment(.center) }
-            else if let message = snapshot.message { Text(message).multilineTextAlignment(.center).lineLimit(3) }
-            else if let device, device.running, device.startedAt > 0 {
-                Text(Date(timeIntervalSince1970: Double(device.startedAt) / 1000), style: .timer)
-                    .font(.system(size: 24, weight: .medium)).monospacedDigit()
-                    .multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
-                Text("预扣 · \(MoneyFormat.withSymbol(device.preDeduct))").font(.system(size: 10))
+            if !isLoggedIn {
+                unauthenticatedView
+            } else if isWide {
+                wideBody
             } else {
-                Text("上次消费").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.65))
-                Text((device?.lastConsume ?? 0) > 0 ? "¥ \(MoneyFormat.format(device!.lastConsume))" : "¥ —")
-                    .font(.system(size: 22, weight: .medium)).minimumScaleFactor(0.7).lineLimit(1)
+                compactBody
             }
-          }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(8).modifier(Glass())
-        }.disabled(snapshot.busy && !staleBusy)
-    }
-    private var power: some View {
-        destination(url(action)) {
-            AndroidWidgetGlyph(kind: device?.running == true ? "stop" : "power").frame(width: 24, height: 24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(Glass(radius: 12, stopping: device?.running == true))
-        }.disabled(snapshot.busy && !staleBusy).accessibilityLabel(device?.running == true ? "结束用水" : "开始用水")
-    }
-    private var panel: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            header
-            Text(device?.detail ?? "点此打开淋浴").font(.system(size: 10)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
-                .padding(.leading, 10)
-            readout
-            power.frame(height: 34)
         }
+        .containerBackground(for: .widget) { bgGradient }
     }
-    private var wide: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                ForEach(0..<3) { index in
-                    Button(intent: WidgetPageIntent(slot: entry.slot, page: index)) {
-                        AndroidWidgetGlyph(kind: ["clock", "bluetooth", "card"][index]).frame(width: 20, height: 20)
-                            .frame(width: 38, height: 38)
-                            .background(.white.opacity(entry.selection.tab == index ? 0.18 : 0), in: RoundedRectangle(cornerRadius: 10))
-                    }.frame(maxHeight: .infinity).accessibilityLabel(["设备", "附近设备", "账单"][index])
-                }
-            }.frame(width: 48).padding(.vertical, 4)
-            Rectangle().fill(.white.opacity(0.16)).frame(width: 1)
+
+    private var unauthenticatedView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "drop.fill")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(accentBlue)
+            Text("洗刷刷")
+                .font(.system(size: 14, weight: .bold))
+            Text("打开 App 登录趣智校园")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .widgetURL(URL(string: "wenttoschool-widget://shower"))
+    }
+
+    private var compactBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(statusInfo.color)
+                    .frame(width: 7, height: 7)
+                Text(device.map { shortDeviceName($0.name) } ?? "洗刷刷")
+                    .font(.system(size: 13, weight: .bold))
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Text(statusInfo.text)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(statusInfo.color)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(statusInfo.color.opacity(0.14), in: Capsule())
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(device != nil ? "上次消费" : snap.balanceTitle)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Text(lastConsumeText)
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(cardSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(cardBorder, lineWidth: 0.75))
+
+            actionButton(compact: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var wideBody: some View {
+        HStack(spacing: 10) {
+            VStack(spacing: 6) {
+                tabButton(icon: "drop.fill", target: 0)
+                tabButton(icon: "yensign.circle.fill", target: 1)
+                tabButton(icon: "list.bullet.rectangle.portrait", target: 2)
+            }
+            .frame(width: 34)
+
             Group {
-            if entry.selection.tab == 1 { nearby }
-            else if entry.selection.tab == 2 { bills }
-            else {
-                VStack(alignment: .leading, spacing: 5) {
-                    header
-                    Text(device?.detail ?? "点按钮选附近设备").font(.system(size: 9)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).padding(.leading, 10)
-                    HStack(spacing: 10) { readout; power.frame(width: 64) }
+                if tab == 0 {
+                    wideDeviceTab
+                } else if tab == 1 {
+                    wideBalanceTab
+                } else {
+                    wideBillsTab
                 }
             }
-            }.padding(10).transition(.identity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func tabButton(icon: String, target: Int) -> some View {
+        let active = tab == target
+        return Button(intent: WidgetPageIntent(slot: entry.slot, page: target)) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(active ? .white : .secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(active ? accentBlue : cardSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var wideDeviceTab: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(statusInfo.color)
+                    .frame(width: 7, height: 7)
+                Text(device?.name ?? "未绑定热水器")
+                    .font(.system(size: 13, weight: .bold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(statusInfo.text)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(statusInfo.color)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(statusInfo.color.opacity(0.14), in: Capsule())
+            }
+
+            HStack(spacing: 8) {
+                VStack(alignment: .center, spacing: 4) {
+                    Text(device?.detail.isEmpty == false ? "\(device!.detail) · 上次消费" : (device != nil ? "上次消费" : snap.balanceTitle))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Text(lastConsumeText)
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .background(cardSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(cardBorder, lineWidth: 0.75))
+
+                actionButton(compact: false)
+                    .frame(width: 68)
+            }
         }
     }
-    private var nearby: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 3) {
-                Text("附近设备").font(.system(size: 11))
-                if let date = snapshot.nearbyDate { Text("(\(WidgetDisplayPolicy.syncedAgo(date, now: entry.date)))").font(.system(size: 8)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.7) }
-                Spacer(minLength: 0)
-                HStack(spacing: 2) {
-                    Text("●强").foregroundStyle(.green)
-                    Text("●中").foregroundStyle(.orange)
-                    Text("●弱").foregroundStyle(.red)
-                }.fixedSize()
-                destination(url(.refreshNearby)) { Image(systemName: "arrow.clockwise").frame(width: 22, height: 22) }
+
+    private var wideBalanceTab: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("我的余额")
+                    .font(.system(size: 12, weight: .bold))
+                Spacer()
+                Text(WidgetDisplayPolicy.syncedAgo(snap.date, now: entry.date))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
             }
-            .font(.system(size: 8))
-            let devices = snapshot.nearbyIDs.compactMap { sn in snapshot.devices.first { $0.id == sn && ($0.selectable || $0.running) } }
-            if devices.isEmpty { Text("未扫描到附近设备").foregroundStyle(.white.opacity(0.6)); Spacer(minLength: 0) }
-            ForEach(Array(devices.prefix(2))) { item in
-                HStack(spacing: 6) {
-                  destination(WidgetCommand.url(.device, snapshot: snapshot, device: item)) {
-                   HStack(spacing: 6) {
-                    Text(item.emoji).frame(width: 25, height: 25).background(.white.opacity(0.08), in: Circle()).overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 1))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name).font(.system(size: 11)).lineLimit(1).truncationMode(.head)
-                        HStack(spacing: 3) {
-                            Text(item.detail).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
-                            if let rssi = item.rssi { Text("● \(rssi) dBm").foregroundStyle(rssi >= -70 ? .green : rssi >= -85 ? .orange : .red).fixedSize() }
-                        }.font(.system(size: 8))
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                   }
-                  }
-                  Button(intent: WidgetPickIntent(slot: entry.slot, sn: item.id, token: snapshot.token)) {
-                    Text("选用").font(.system(size: 10)).padding(.horizontal, 9).padding(.vertical, 4).modifier(Glass(radius: 20))
-                  }
-                }.padding(7).frame(maxWidth: .infinity, maxHeight: .infinity).modifier(Glass())
+
+            VStack(alignment: .center, spacing: 4) {
+                Text(snap.balanceTitle.isEmpty ? "趣智校园余额" : snap.balanceTitle)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text(snap.balance.isEmpty ? "¥ —" : snap.balance)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                HStack(spacing: 3) {
+                    Text("点击查看洗刷刷详情")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(accentBlue)
+                }
             }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(cardSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(cardBorder, lineWidth: 0.75))
+            .widgetURL(URL(string: "wenttoschool-widget://shower"))
+        }
     }
-    private var bills: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            destination(url(.bills)) {
-              HStack {
-                VStack(alignment: .leading, spacing: 2) { Text(snapshot.balanceTitle).font(.system(size: 9)).foregroundStyle(.white.opacity(0.65)); HStack(spacing: 5) { AndroidWidgetGlyph(kind: "card").frame(width: 14, height: 14); Text(snapshot.balance).font(.system(size: 19, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6) } }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-              }.padding(8).modifier(Glass())
-            }
-            Text("最近消费").font(.system(size: 10)).foregroundStyle(.white.opacity(0.8))
-            if snapshot.bills.isEmpty { Text("在 App 里刷新账单").foregroundStyle(.white.opacity(0.6)) }
-            ForEach(Array(snapshot.bills.prefix(2).enumerated()), id: \.offset) { _, bill in
-              destination(WidgetCommand.url(.billDetail, snapshot: snapshot, device: nil, billID: bill.id ?? "")) {
-                HStack(spacing: 5) {
-                    Text(bill.emoji).frame(width: 25, height: 25).background(.white.opacity(0.08), in: Circle()).overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 1))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(bill.name).font(.system(size: 11)).lineLimit(1).truncationMode(.head)
-                        Text(String(bill.time.prefix(16))).font(.system(size: 8)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+
+    private var wideBillsTab: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("近期账单")
+                .font(.system(size: 12, weight: .bold))
+            if snap.bills.isEmpty {
+                Spacer()
+                Text("暂无消费记录")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                Spacer()
+            } else {
+                VStack(spacing: 5) {
+                    ForEach(Array(snap.bills.prefix(3).enumerated()), id: \.offset) { _, bill in
+                        HStack(spacing: 6) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(bill.name.trimmingCharacters(in: CharacterSet(charactersIn: "-—· ")))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .lineLimit(1)
+                                    .truncationMode(.head)
+                                Text(String(bill.time.prefix(16)))
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Text(bill.money)
+                                .font(.system(size: 11, weight: .semibold))
+                                .monospacedDigit()
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(cardSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-                    Spacer(minLength: 0)
-                    Text(bill.money).font(.system(size: 11)).fixedSize()
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-              }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func actionButton(compact: Bool) -> some View {
+        let isStopping = device?.running == true
+        let cmd: WidgetCommandKind = isStopping ? .stop : .start
+        let bg = isStopping ? Color.red.opacity(0.16) : accentBlue
+        let fg: Color = isStopping ? .red : .white
+
+        if let d = device {
+            Link(destination: WidgetCommand.url(cmd, snapshot: snap, device: d)) {
+                HStack(spacing: 4) {
+                    Image(systemName: isStopping ? "stop.fill" : "power")
+                        .font(.system(size: compact ? 13 : 17, weight: .bold))
+                    if compact {
+                        Text(isStopping ? "关阀" : "开阀")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(fg)
+                .frame(maxWidth: .infinity, maxHeight: compact ? 32 : .infinity)
+                .background(bg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        } else {
+            Link(destination: URL(string: "wenttoschool-widget://shower")!) {
+                HStack(spacing: 4) {
+                    Image(systemName: "drop.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                    if compact {
+                        Text("去使用")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(accentBlue)
+                .frame(maxWidth: .infinity, maxHeight: compact ? 32 : .infinity)
+                .background(accentBlue.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
     }
 }
 
 @available(iOS 17.0, *)
-struct LinYuPanelWidget: Widget {
-    let kind = "LinYuPanel"
+struct ShowerCompactWidget: Widget {
+    let kind = "WtsShowerCompact"
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: kind, intent: LinYuWidgetConfiguration.self, provider: LinYuWidgetProvider()) { LinYuWidgetView(entry: $0, layout: "panel") }
-            .configurationDisplayName("淋浴 · 设备").description("设备状态、上次消费与用水操作")
-            .supportedFamilies([.systemSmall]).contentMarginsDisabled()
+        AppIntentConfiguration(kind: kind, intent: ShowerWidgetConfig.self, provider: ShowerWidgetProvider()) {
+            WtsShowerWidgetView(entry: $0, isWide: false)
+        }
+        .configurationDisplayName("洗刷刷 · 设备")
+        .description("查看热水器状态、上次消费与快捷开/关阀")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
     }
 }
+
 @available(iOS 17.0, *)
-struct LinYuWideWidget: Widget {
-    let kind = "LinYuWide"
+struct ShowerMultiWidget: Widget {
+    let kind = "WtsShowerMulti"
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: kind, intent: LinYuWidgetConfiguration.self, provider: LinYuWidgetProvider()) { LinYuWidgetView(entry: $0, layout: "wide") }
-            .configurationDisplayName("淋浴 · 多功能").description("设备、附近设备、账单三页切换")
-            .supportedFamilies([.systemMedium]).contentMarginsDisabled()
+        AppIntentConfiguration(kind: kind, intent: ShowerWidgetConfig.self, provider: ShowerWidgetProvider()) {
+            WtsShowerWidgetView(entry: $0, isWide: true)
+        }
+        .configurationDisplayName("洗刷刷 · 多功能")
+        .description("设备控制、我的余额与近期账单三页切换")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
     }
 }
+
 #if LINYU_WIDGET_EXTENSION
 
 // MARK: - 洗澡实时活动（灵动岛 + 锁屏）
-//
-// 布局代码全部在 WidgetShared/ShowerActivityViews.swift（App 预览画廊共用同一份，
-// 「画廊测过 = 真机无误」）。这里只负责 ActivityConfiguration 装配。
 
 @available(iOS 16.2, *)
 struct ShowerLiveActivityWidget: Widget {
@@ -341,8 +513,6 @@ struct ShowerLiveActivityWidget: Widget {
             .widgetURL(URL(string: "wenttoschool-widget://shower"))
         } dynamicIsland: { context in
             DynamicIsland {
-                // 单个 bottom 区 + priority: 1 —— 官方保证最高优先级区域
-                // 渲染为灵动岛「完整宽度」，这样两行才有统一的右缘可对齐。
                 DynamicIslandExpandedRegion(.bottom, priority: 1) {
                     ShowerIslandExpandedView(
                         emoji: context.attributes.emoji,
@@ -358,19 +528,17 @@ struct ShowerLiveActivityWidget: Widget {
                 ShowerActivityViews.islandMinimal(state: context.state)
             }
             .widgetURL(URL(string: "wenttoschool-widget://shower"))
-            // 岛层面按模式统一边距：左右同源 → 留白必然对称，
-            // 且大于圆角曲线侵入量，内容不会骑到圆角上
             .contentMargins(.horizontal, 18, for: .expanded)
         }
     }
 }
 
-
 @main struct WentToSchoolWidgets: WidgetBundle {
     var body: some Widget {
         KcbWidget()
-        LinYuPanelWidget()
-        LinYuWideWidget()
+        ElectricityWidget()
+        ShowerCompactWidget()
+        ShowerMultiWidget()
         ShowerLiveActivityWidget()
     }
 }

@@ -144,7 +144,7 @@ enum ShowerActivityViews {
 //
 // 结构（两行同宽，右缘共线）：
 // ```
-// 🚿 103房                      1:56
+// 🚿 101房                      1:56
 // ● 使用中 · 12:52 开始   💧闲置关阀 1:03
 // ```
 // 只依赖三件事：全宽区域（priority: 1）、岛层面统一边距、行内 Spacer。
@@ -164,7 +164,7 @@ struct ShowerIslandExpandedView: View {
     private let rightColumnWidth: CGFloat = 104
     private var leftColumnWidth: CGFloat { max(120, contentWidth - rightColumnWidth - columnGap) }
 
-    /// 房间段：真机设备名是「学生宿舍 公寓楼7栋（1号卫生间）103房」，
+    /// 房间段：真机设备名是「学生宿舍 公寓楼1栋（1号卫生间）101房」，
     /// 只取最后一个全角右括号之后的部分，保证单行放得下
     private var shortName: String {
         if let range = deviceName.range(of: "）", options: .backwards) {

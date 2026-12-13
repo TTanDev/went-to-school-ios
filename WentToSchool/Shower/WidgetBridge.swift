@@ -251,7 +251,10 @@ import WidgetKit
                     if scanner.peripheral(forSn: request.sn) != nil { break }
                     try? await Task.sleep(nanoseconds: 200_000_000)
                 }
-                guard scanner.peripheral(forSn: request.sn) != nil else { flow.toast = "未找到设备，请靠近后重试"; return .nearby }
+                guard scanner.peripheral(forSn: request.sn) != nil else {
+                    flow.errorMessage = "未搜到附近水阀，请靠近热水器并开启蓝牙后重试"
+                    return .nearby
+                }
             }
             guard SessionWork.isCurrent(generation) else { return nil }
             if request.kind == .stop {

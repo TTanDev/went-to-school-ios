@@ -218,7 +218,21 @@ enum BillService {
     }
 
     static func loadCampusInfo() async -> CampusUserInfo? {
-        await fetch(CampusUserInfo.self, path: "/settlement/campus/userInfo", tag: "campus")?.data
+        do {
+            let data = try await ApiClient.get("/settlement/campus/userInfo", tag: "campus")
+            let resp = try ApiClient.decodeShell(CampusUserInfo.self, from: data, path: "/settlement/campus/userInfo")
+            if resp.success {
+                return resp.data
+            }
+            if resp.errorCode == 12 && resp.displayMessage?.trimmingCharacters(in: .whitespacesAndNewlines) == "无效支付配置" {
+                return nil
+            }
+            AppLog.shared.w("/settlement/campus/userInfo 请求失败：\(resp.displayMessage ?? "未知错误")")
+            return nil
+        } catch {
+            AppLog.shared.w("/settlement/campus/userInfo 请求/解析失败：\(error.localizedDescription)")
+            return nil
+        }
     }
 
     enum CampusBalanceUpdate: Equatable { case keep, clear, set(Double) }
@@ -342,8 +356,9 @@ enum SpendingAnalytics {
             }
         }()
 
-        // 按天聚合
+        // 按天聚合 + 收集「单次平均」有效样本（沿用预估扣费的剔除算法）
         var byDay: [Date: (sum: Double, count: Int)] = [:]
+        var avgCandidates: [(amount: Double, seconds: Int)] = []
         for b in bills {
             let ms = BalanceEstimator.billTimeMs(b.consumeDate ?? "")
             guard ms > 0 else { continue }
@@ -354,6 +369,13 @@ enum SpendingAnalytics {
             cur.sum += amount
             cur.count += 1
             byDay[date] = cur
+
+            // 预估扣费同款有效单过滤：金额 > 0、剔除 0.03 最低起扣、合法时长 15s~1h
+            if amount > 0,
+               abs(amount - ChargeEstimator.minimumCharge) >= 0.0005,
+               let duration = b.durationSeconds {
+                avgCandidates.append((amount, duration))
+            }
         }
 
         // 补全每一天（没消费的那天是 0，不是「不存在」——折线要连起来）
@@ -369,11 +391,25 @@ enum SpendingAnalytics {
 
         let total = points.reduce(0) { $0 + $1.amount }
         let count = points.reduce(0) { $0 + $1.count }
+
+        // 单次平均：再套用中位数 [0.45x, 2.4x] 单价抗污染过滤
+        let average: Double = {
+            guard !avgCandidates.isEmpty else { return 0 }
+            let perBill = avgCandidates.map { $0.amount / Double($0.seconds) }
+            let median = perBill.sorted()[perBill.count / 2]
+            let kept = avgCandidates.enumerated().compactMap { idx, item -> Double? in
+                let rate = perBill[idx]
+                return (rate >= median * 0.45 && rate <= median * 2.4) ? item.amount : nil
+            }
+            let usedAmounts = kept.isEmpty ? avgCandidates.map(\.amount) : kept
+            return usedAmounts.reduce(0, +) / Double(usedAmounts.count)
+        }()
+
         return Summary(
             points: points,
             total: total,
             count: count,
-            average: count == 0 ? 0 : total / Double(count)
+            average: average
         )
     }
 }

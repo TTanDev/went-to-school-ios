@@ -24,6 +24,7 @@ struct MainRootView: View {
     @ObservedObject private var notifications = AppNotifications.shared
     @ObservedObject private var widgets = WidgetBridge.shared
     @ObservedObject private var updateMonitor = AppUpdateMonitor.shared
+    @ObservedObject private var appToasts = AppToastCenter.shared
 
     @State private var handlingNotification = false
     @State private var handlingWidget = false
@@ -229,16 +230,47 @@ struct MainRootView: View {
 
     // MARK: - Toast / 通知 / 小组件导航
 
-    @ViewBuilder private var toastLayer: some View {
-        if let message = flow.toast, !message.isEmpty {
-            VStack {
-                LinYuToast(message: message, isDark: isDark).padding(.top, 60)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea(.container, edges: .top)
-            .allowsHitTesting(false)
+    private struct ToastItem: Identifiable {
+        let id: UUID
+        let message: String
+    }
+
+    /// 设置页等全局提示优先于用水提示，两者共用同一个气泡组件
+    private var toastItem: ToastItem? {
+        if let message = appToasts.message, !message.isEmpty {
+            return ToastItem(id: appToasts.revision, message: message)
         }
+        if let message = flow.toast, !message.isEmpty {
+            return ToastItem(id: flow.toastRevision, message: message)
+        }
+        return nil
+    }
+
+    @ViewBuilder private var toastLayer: some View {
+        VStack {
+            if let item = toastItem {
+                WtsToast(message: item.message)
+                    .padding(.top, 60)
+                    // 先光栅化成一层，位移/淡入淡出只做图层变换，不再逐帧重绘文字与图标
+                    .drawingGroup()
+                    // 边距与宽度上限放在光栅化之外：超长文案（「已绑定寝室：龙川北苑-3号楼南-3层-320」）要能截断
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: 420, alignment: .center)
+                    .id(item.id)
+                    .transition(
+                        .asymmetric(
+                            insertion: .offset(y: -200).combined(with: .opacity),
+                            // 收起只做向上位移、不淡出，气泡是滑回屏幕上方而不是原地消失
+                            removal: .offset(y: -200)
+                        )
+                    )
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(.container, edges: .top)
+        .allowsHitTesting(false)
+        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: toastItem?.id)
     }
 
     private func consumeNotificationDestination() {

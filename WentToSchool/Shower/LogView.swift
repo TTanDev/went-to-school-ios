@@ -15,7 +15,6 @@ struct LogView: View {
     }
     @State private var export: Export?
     @State private var exportFailed = false
-    @State private var showsExportOptions = false
     @State private var fileBytes = 0
     @State private var fileLines = 0
 
@@ -108,7 +107,7 @@ struct LogView: View {
                         .frame(maxWidth: .infinity).frame(height: 44)
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(colors.border))
                 }
-                Button { showsExportOptions = true } label: {
+                Button { exportLog() } label: {
                     Text("导出/分享").font(.system(size: 14)).frame(maxWidth: .infinity)
                 }.buttonStyle(AccentButtonStyle(colors: colors, radius: 12, height: 44))
             }.padding(16)
@@ -119,24 +118,9 @@ struct LogView: View {
         }
         .background(colors.solidSurface.ignoresSafeArea())
         .onAppear { refreshFileStats() }
-        .confirmationDialog("导出日志", isPresented: $showsExportOptions, titleVisibility: .visible) {
-            Button("发送文件（.\(AppLog.exportExtension)）") { exportLog() }
-            Button("发送文件（.txt，便于直接预览）") { exportLog(fileExtension: "txt") }
-            Button("复制内容到剪贴板") { copyToPasteboard() }
-            Button("取消", role: .cancel) {}
-        }
         .sheet(item: $export) { item in
             ShareSheet(items: [item.url])
         }
-    }
-
-    private func copyToPasteboard() {
-        guard let text = log.exportedText() else {
-            exportFailed = true
-            return
-        }
-        UIPasteboard.general.string = text
-        exportFailed = false
     }
 
     private func refreshFileStats() {
@@ -159,8 +143,8 @@ struct LogView: View {
         return text
     }
 
-    private func exportLog(fileExtension: String = AppLog.exportExtension) {
-        guard let url = log.exportFile(fileExtension: fileExtension) else {
+    private func exportLog() {
+        guard let url = log.exportFile(fileExtension: AppLog.exportExtension) else {
             exportFailed = true
             return
         }

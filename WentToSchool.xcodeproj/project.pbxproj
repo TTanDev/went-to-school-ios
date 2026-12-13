@@ -19,8 +19,10 @@
 		1706DCFF8A0317AAA2F2D1DE /* QrScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C1A2284F63A9987E0A78A3 /* QrScanView.swift */; };
 		17DFE7E1C80B0977B649F278 /* ExamsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C5E5C1A6905E01741F265B /* ExamsView.swift */; };
 		1A39A43835FAAFDBEBBF8E33 /* WentToSchoolWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6B57789D4EC446FA842F2F1B /* WentToSchoolWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1C3EAB3848E1ACB375829D2F /* ElectricityWidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E0B365E6E5FBF2A33AA87F1 /* ElectricityWidgetStore.swift */; };
 		1F1A65ABA47B07001B914CF7 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99FA64FDD4495F68FCB2E033 /* ShareSheet.swift */; };
 		21240414F8A4881AA2E6A7E2 /* SettlementEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 325D854C28B9507D69ED1487 /* SettlementEngine.swift */; };
+		213DB8108F515EE82324C480 /* ElectricityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6048B7FE5AC0057A72AE6711 /* ElectricityWidget.swift */; };
 		22980980938DA21463EA7E66 /* DeviceControlPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23A3CE5B6690417264A0DE2C /* DeviceControlPolicy.swift */; };
 		28602001C13B2B6E401BC653 /* BleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5D11A5DF43A3FC814F7DAE9 /* BleSession.swift */; };
 		2BCC048AC2F5F5CFE19D8944 /* LifeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B65E188F0D0372D1C36C3D15 /* LifeView.swift */; };
@@ -47,6 +49,8 @@
 		55EE3DE4B6EA4D5B966C6B5D /* KlcxkjCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FA9646B927E16B7D2775610 /* KlcxkjCrypto.swift */; };
 		5678A68048D26B326597038C /* ShowerScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF18E43EFCB3C231086033BF /* ShowerScreenView.swift */; };
 		5761F52ADCD03D6D507115F6 /* ShowerDevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 678A92B82605B8D354E3601D /* ShowerDevicesView.swift */; };
+		59C91F968869E1A3229BA1D5 /* ElectricityWidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E0B365E6E5FBF2A33AA87F1 /* ElectricityWidgetStore.swift */; };
+		5DDC3C665F053A86E4628F61 /* PublicElectricityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81417196E1B0036D948A9C09 /* PublicElectricityClient.swift */; };
 		5E87FCBED682CF20BBDBC5A6 /* MainRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE35B6440989DB880FF14E48 /* MainRootView.swift */; };
 		60F97850E2D8B940B0D770E6 /* ConsumptionCachePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 581A647A7AFFDAEE5C63662F /* ConsumptionCachePolicy.swift */; };
 		612D64D8E94921448BCF1F53 /* Signer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80FBCA19C4E18987C4FD0571 /* Signer.swift */; };
@@ -54,6 +58,7 @@
 		6826F3B6668DCB1E09A271CF /* BLEScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C55C5029AFAE778A078F895F /* BLEScanner.swift */; };
 		6A075B7FE29EB908A80F49CC /* RecoveryArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712BDD11B036AC6DE45C0B96 /* RecoveryArchive.swift */; };
 		6A096BB977200818B0192118 /* PreDeductPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC7D30BA7BDB599AB4EA87A /* PreDeductPolicy.swift */; };
+		6B3867B17FB848851776F713 /* AppToastCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53A0A88F53699555A1154509 /* AppToastCenter.swift */; };
 		6BADAED71FC35A253A90C81A /* NotificationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5674E6CD635A3CDC59D549 /* NotificationPolicy.swift */; };
 		6C8F730D050D5C72E13089F4 /* JwxtClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 136ED6DA9EF9BAD9617DDB41 /* JwxtClient.swift */; };
 		6E579333425B1678D95A051A /* ShowerWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 512821A87D3E40D578537048 /* ShowerWidgets.swift */; };
@@ -76,6 +81,7 @@
 		89D212163E4882AE4EBC25E8 /* BleSettlementCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5135CD9D18501AB0D026B6 /* BleSettlementCleanup.swift */; };
 		8B91F87905C29D6895DA8DFB /* ShowerActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83FEC06B174C3FDEC4D11A65 /* ShowerActivityAttributes.swift */; };
 		8CA4DF992DD2694604688E75 /* MoneyFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC48D90B85521C402E3432EC /* MoneyFormat.swift */; };
+		8D3BC7F8DF5723C2720A04B9 /* AppToastCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53A0A88F53699555A1154509 /* AppToastCenter.swift */; };
 		8F0DA08A8E3F04880C9BBC22 /* CloudShower.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50C383E0873F112CEF8BB381 /* CloudShower.swift */; };
 		8F41AE7EBC9DFB3D79EC73C6 /* PublicElectricityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81417196E1B0036D948A9C09 /* PublicElectricityClient.swift */; };
 		8F7897FBC72B7BCF3CBDE6A0 /* ActiveOrderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DDE2118AFC5FF35E93D94B0 /* ActiveOrderStore.swift */; };
@@ -111,6 +117,7 @@
 		F03227BFABE4C168CC77E5FC /* AppUpdateMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA5BBBB9063781AB2735F23 /* AppUpdateMonitor.swift */; };
 		F05C0322AA62DCDECA4F682B /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6358D9E223768A51AAEB8CB /* AuthService.swift */; };
 		F32C17B1FDA2AE054AE0D4CA /* ThemeGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 126CD7C147698133D3A0C09E /* ThemeGlyph.swift */; };
+		F4CB94249FE555A1F45F7CE8 /* ElectricityTrendCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC88A3C179496C50914D158D /* ElectricityTrendCard.swift */; };
 		F4FDD6EE69A65495E4E2322C /* SilentRefreshGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D5C1ECDF26B52F5B49788AC /* SilentRefreshGate.swift */; };
 		F6B513F4B71A33D212082C0E /* EcardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E05DDEE34DF7B84393E08BC /* EcardStore.swift */; };
 		F7F820618A988B51B34B5C82 /* BillHistoryCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CD05D9AE8040153389DB3CE /* BillHistoryCache.swift */; };
@@ -186,11 +193,13 @@
 		512821A87D3E40D578537048 /* ShowerWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowerWidgets.swift; sourceTree = "<group>"; };
 		51D2DB9C771EB849ED902A83 /* GradesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradesView.swift; sourceTree = "<group>"; };
 		53632321E713691B6F261398 /* LogRedactor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogRedactor.swift; sourceTree = "<group>"; };
+		53A0A88F53699555A1154509 /* AppToastCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppToastCenter.swift; sourceTree = "<group>"; };
 		54D9881DDB749756D7EB26E2 /* SVGPath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SVGPath.swift; sourceTree = "<group>"; };
 		5818250E5C22C095BAB38AFB /* HomeDeviceLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeDeviceLayout.swift; sourceTree = "<group>"; };
 		581A647A7AFFDAEE5C63662F /* ConsumptionCachePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumptionCachePolicy.swift; sourceTree = "<group>"; };
 		5B24E581CBCF9CBF9514C9C7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5D5E0025550A2385F967A6C4 /* AcademicModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicModel.swift; sourceTree = "<group>"; };
+		6048B7FE5AC0057A72AE6711 /* ElectricityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElectricityWidget.swift; sourceTree = "<group>"; };
 		60492E9A8E41BD73876DB452 /* ProjectAuthContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectAuthContext.swift; sourceTree = "<group>"; };
 		678A92B82605B8D354E3601D /* ShowerDevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowerDevicesView.swift; sourceTree = "<group>"; };
 		683791ED8DAF76E3A51E605A /* DeviceAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceAddress.swift; sourceTree = "<group>"; };
@@ -214,9 +223,11 @@
 		99FA64FDD4495F68FCB2E033 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		9D4D8F317C462ACC00D3A468 /* WentToSchoolWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WentToSchoolWidgets.entitlements; sourceTree = "<group>"; };
 		9E05DDEE34DF7B84393E08BC /* EcardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EcardStore.swift; sourceTree = "<group>"; };
+		9E0B365E6E5FBF2A33AA87F1 /* ElectricityWidgetStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElectricityWidgetStore.swift; sourceTree = "<group>"; };
 		A43E935FC92A20D5C4BD8758 /* SM2Crypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SM2Crypto.swift; sourceTree = "<group>"; };
 		AB86CDDCCFCAD8E757E5C9E8 /* AppNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNotifications.swift; sourceTree = "<group>"; };
 		AC48D90B85521C402E3432EC /* MoneyFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoneyFormat.swift; sourceTree = "<group>"; };
+		AC88A3C179496C50914D158D /* ElectricityTrendCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElectricityTrendCard.swift; sourceTree = "<group>"; };
 		AE9913CADF0F3ACB671AB986 /* TimetableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableView.swift; sourceTree = "<group>"; };
 		B04EA81510303006E546E540 /* BillService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillService.swift; sourceTree = "<group>"; };
 		B10FCF602D5A3A07C3B3892E /* JwxtGradesParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JwxtGradesParser.swift; sourceTree = "<group>"; };
@@ -277,6 +288,7 @@
 			isa = PBXGroup;
 			children = (
 				D9F21186E7204972DF76FE81 /* EcardLoginView.swift */,
+				AC88A3C179496C50914D158D /* ElectricityTrendCard.swift */,
 				F9C5E5C1A6905E01741F265B /* ExamsView.swift */,
 				51D2DB9C771EB849ED902A83 /* GradesView.swift */,
 				22E28DDDFE2643017AA97F76 /* JwxtLoginView.swift */,
@@ -391,9 +403,11 @@
 		E7586BBDED3FB4665EFE804D /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				53A0A88F53699555A1154509 /* AppToastCenter.swift */,
 				0FA5BBBB9063781AB2735F23 /* AppUpdateMonitor.swift */,
 				581A647A7AFFDAEE5C63662F /* ConsumptionCachePolicy.swift */,
 				8B9BD6FE8722DE043C23C643 /* CourseWidgetSnapshot.swift */,
+				9E0B365E6E5FBF2A33AA87F1 /* ElectricityWidgetStore.swift */,
 				300660CDC235321FF8F08200 /* PeriodSchedule.swift */,
 				83FEC06B174C3FDEC4D11A65 /* ShowerActivityAttributes.swift */,
 				E984278092B95E426780C425 /* ShowerActivityViews.swift */,
@@ -407,6 +421,7 @@
 			isa = PBXGroup;
 			children = (
 				C556289A553B57DAB6CC7188 /* CourseWidget.swift */,
+				6048B7FE5AC0057A72AE6711 /* ElectricityWidget.swift */,
 				5B24E581CBCF9CBF9514C9C7 /* Info.plist */,
 				512821A87D3E40D578537048 /* ShowerWidgets.swift */,
 				9D4D8F317C462ACC00D3A468 /* WentToSchoolWidgets.entitlements */,
@@ -534,6 +549,7 @@
 				86A22E145B3BCDFCB4886F6C /* AppDataStore.swift in Sources */,
 				E21A438E2CB9A86AAED419F1 /* AppLog.swift in Sources */,
 				D07C2F060DAAEE952342EBEC /* AppNotifications.swift in Sources */,
+				6B3867B17FB848851776F713 /* AppToastCenter.swift in Sources */,
 				0A31AF87A8D619724670BB58 /* AppUpdateMonitor.swift in Sources */,
 				F05C0322AA62DCDECA4F682B /* AuthService.swift in Sources */,
 				6826F3B6668DCB1E09A271CF /* BLEScanner.swift in Sources */,
@@ -562,6 +578,8 @@
 				091BAF95A55B63D9B6FD99D4 /* EcardClient.swift in Sources */,
 				ADEA14E9E225745EA535B658 /* EcardLoginView.swift in Sources */,
 				F6B513F4B71A33D212082C0E /* EcardStore.swift in Sources */,
+				F4CB94249FE555A1F45F7CE8 /* ElectricityTrendCard.swift in Sources */,
+				1C3EAB3848E1ACB375829D2F /* ElectricityWidgetStore.swift in Sources */,
 				46810FCB74F446A3EB7D4821 /* ExamModels.swift in Sources */,
 				17DFE7E1C80B0977B649F278 /* ExamsView.swift in Sources */,
 				16F9660C16421F6BB05225D9 /* GradeModels.swift in Sources */,
@@ -630,12 +648,16 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8D3BC7F8DF5723C2720A04B9 /* AppToastCenter.swift in Sources */,
 				F03227BFABE4C168CC77E5FC /* AppUpdateMonitor.swift in Sources */,
 				B8795C72EB6D994E6797ADB1 /* ConsumptionCachePolicy.swift in Sources */,
 				99E0B6B57A83E5D2F36189B6 /* CourseWidget.swift in Sources */,
 				3CE19845042CECC67CE34DAF /* CourseWidgetSnapshot.swift in Sources */,
+				213DB8108F515EE82324C480 /* ElectricityWidget.swift in Sources */,
+				59C91F968869E1A3229BA1D5 /* ElectricityWidgetStore.swift in Sources */,
 				8CA4DF992DD2694604688E75 /* MoneyFormat.swift in Sources */,
 				87F8A75599640B49404BE560 /* PeriodSchedule.swift in Sources */,
+				5DDC3C665F053A86E4628F61 /* PublicElectricityClient.swift in Sources */,
 				8B91F87905C29D6895DA8DFB /* ShowerActivityAttributes.swift in Sources */,
 				0B48150757394348CE711D31 /* ShowerActivityViews.swift in Sources */,
 				87562968592435AE93DBBDA4 /* ShowerWidgets.swift in Sources */,

@@ -30,6 +30,7 @@ struct LifeView: View {
     @State private var roomDraft = ""
     @State private var trendEnabled = Prefs.trendEnabled
     @State private var trendExpanded = !Prefs.trendCollapsed
+    @State private var ecardTrendExpanded = false
 
     private var selectedBalance: Double? { BalanceEstimator.realBalance }
     private var canEstimate: Bool { !BalanceEstimator.hasRealBalance }
@@ -382,6 +383,16 @@ struct LifeView: View {
                     }
                 }
                 .padding(.vertical, 6)
+
+                let roomHistory = ecard.history(for: ecard.roomNo)
+                if !roomHistory.isEmpty {
+                    DisclosureGroup(isExpanded: $ecardTrendExpanded) {
+                        ElectricityTrendCard(records: roomHistory)
+                            .padding(.vertical, 4)
+                    } label: {
+                        Label("电费趋势", systemImage: "chart.xyaxis.line")
+                    }
+                }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
