@@ -254,6 +254,7 @@ struct ApiClient {
     }
 
     private static func applyCommonHeaders(_ req: inout URLRequest, projectId: String? = nil) {
+        req.setValue("qu zhi xiao yuan/6.5.34 (iPhone; iOS 18.0; Scale/3.00)", forHTTPHeaderField: "User-Agent")
         let pid = projectId ?? Session.shared.projectId
         if !pid.isEmpty && pid != "0" {
             req.setValue(pid, forHTTPHeaderField: "Config-Project")
@@ -310,7 +311,20 @@ struct ApiClient {
         path: String
     ) throws -> APIResponse<T> {
         do {
-            return try JSONDecoder().decode(APIResponse<T>.self, from: data)
+            let resp = try JSONDecoder().decode(APIResponse<T>.self, from: data)
+            if !resp.success, !["login", "smsLogin", "smsCode"].contains(path) {
+                let msg = resp.errorMessage ?? resp.msg ?? ""
+                if resp.errorCode == 8 || msg.contains("登录失效") || msg.contains("登录已失效") {
+                    let expectedGen = SessionWork.generation ?? Session.shared.requestGeneration
+                    Task { @MainActor in
+                        guard Session.shared.isLoggedIn,
+                              Session.shared.kickedReason == nil,
+                              Session.shared.requestGeneration == expectedGen else { return }
+                        Session.shared.kickOut(reason: msg.isEmpty ? "登录失效，请重新登录" : msg)
+                    }
+                }
+            }
+            return resp
         } catch {
             let text = String(data: data, encoding: .utf8) ?? ""
             AppLog.shared.e("解析失败 \(path)", "\(error.localizedDescription)\n原文: \(text.prefix(300))")

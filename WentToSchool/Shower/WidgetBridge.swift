@@ -2,6 +2,13 @@ import Foundation
 import Combine
 import WidgetKit
 
+enum WidgetAppDestination: Equatable {
+    case timetable
+    case life(anchor: String?)
+    case showerDevices
+    case showerBills
+}
+
 /// Android WidgetBridge 的同一职责：发布展示快照，控制仍交给已有水控链。
 /// App Group 不保存登录令牌、手机号或密码。
 @MainActor final class WidgetBridge: ObservableObject {
@@ -10,6 +17,8 @@ import WidgetKit
     @Published var pendingDeviceSN: String?
     @Published var pendingBillID: String?
     @Published var shouldOpenActiveShower = false
+    @Published var pendingDestination: WidgetAppDestination?
+    @Published var destinationRevision = UUID()
     @Published private(set) var operationMessage: String?
     private var acceptedSnapshot: WidgetSnapshot?
     private var handling = false
@@ -21,10 +30,36 @@ import WidgetKit
     private var delivery = WidgetDeliveryPolicy()
 
     func receive(_ url: URL) {
-        if url.scheme == "wenttoschool-widget", url.host == "shower" {
-            AppLog.shared.i("从实时活动/灵动岛返回使用中页")
-            shouldOpenActiveShower = true
-            return
+        if url.scheme == "wenttoschool-widget" {
+            switch url.host {
+            case "shower":
+                AppLog.shared.i("从实时活动/灵动岛返回使用中页")
+                shouldOpenActiveShower = true
+                return
+            case "timetable":
+                AppLog.shared.i("从小组件跳转至课表页")
+                pendingDestination = .timetable
+                destinationRevision = UUID()
+                return
+            case "life":
+                let anchor = url.fragment?.isEmpty == false ? url.fragment : nil
+                AppLog.shared.i("从小组件跳转至生活页\(anchor.map { "#\($0)" } ?? "")")
+                pendingDestination = .life(anchor: anchor)
+                destinationRevision = UUID()
+                return
+            case "shower-devices":
+                AppLog.shared.i("从小组件跳转至使用设备页")
+                pendingDestination = .showerDevices
+                destinationRevision = UUID()
+                return
+            case "shower-bills":
+                AppLog.shared.i("从小组件跳转至消费账单页")
+                pendingDestination = .showerBills
+                destinationRevision = UUID()
+                return
+            default:
+                break
+            }
         }
         guard let request = WidgetCommand(url: url) else { return }
         AppLog.shared.i("收到组件入口：\(request.kind.rawValue)，目标 \(request.sn)")

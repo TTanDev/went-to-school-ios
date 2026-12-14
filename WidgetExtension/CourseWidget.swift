@@ -243,6 +243,7 @@ struct KcbWidgetView: View {
         .padding(.bottom, 8)
         .foregroundStyle(.white)
         .containerBackground(for: .widget) { MountainBackground() }
+        .widgetURL(URL(string: "wenttoschool-widget://timetable"))
     }
 
     /// 重点：时间独占一行做大字，课名次之，地点一行

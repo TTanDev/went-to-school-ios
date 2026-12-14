@@ -23,7 +23,7 @@ struct MineView: View {
     @State private var diffForSheet: TimetableDiff?
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0"
     }
 
     private var accountSummaryText: String {
@@ -143,6 +143,7 @@ struct MineView: View {
             }
         }
         .disabled(refreshingAllAcademic || model.isRefreshing || model.gradesBusy || model.examsBusy)
+        .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
     }
 
     private func refreshAllAcademic() async {
@@ -779,7 +780,7 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0"
     }
 
     private var buildNumber: String {

@@ -21,6 +21,8 @@ struct LifeView: View {
     @ObservedObject var deduct: DeductService
     @ObservedObject private var ecard = EcardStore.shared
     @Binding var path: NavigationPath
+    @Binding var scrollAnchor: String?
+    let scrollRevision: UUID
     let onResumeOrder: () -> Void
 
     @State private var showQuzhiLogin = false
@@ -46,12 +48,20 @@ struct LifeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                washSection
-                electricitySection
-                academicSection
+            ScrollViewReader { proxy in
+                List {
+                    washSection
+                    electricitySection
+                    academicSection
+                }
+                .listStyle(.insetGrouped)
+                .onChange(of: scrollRevision) { _, _ in
+                    scrollToPendingAnchor(using: proxy)
+                }
+                .onAppear {
+                    scrollToPendingAnchor(using: proxy)
+                }
             }
-            .listStyle(.insetGrouped)
             .navigationTitle("生活")
             .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: LifeRoute.self) { route in
@@ -114,6 +124,17 @@ struct LifeView: View {
             guard session.isLoggedIn else { return }
             await store.loadIfNeeded(refreshBalances: false)
             await deduct.load()
+        }
+    }
+
+    private func scrollToPendingAnchor(using proxy: ScrollViewProxy) {
+        guard let anchor = scrollAnchor else { return }
+        scrollAnchor = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(120))
+            withAnimation(.easeInOut(duration: 0.35)) {
+                proxy.scrollTo(anchor, anchor: .center)
+            }
         }
     }
 
@@ -383,6 +404,7 @@ struct LifeView: View {
                     }
                 }
                 .padding(.vertical, 6)
+                .id("electricity")
 
                 let roomHistory = ecard.history(for: ecard.roomNo)
                 if !roomHistory.isEmpty {
@@ -427,6 +449,7 @@ struct LifeView: View {
                     .buttonStyle(.plain)
                 }
                 .padding(.vertical, 6)
+                .id("electricity")
             }
         } header: {
             Text("宿舍电费")

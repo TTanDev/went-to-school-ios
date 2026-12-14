@@ -86,7 +86,7 @@ final class BleSession: NSObject, ObservableObject {
     func connect(
         peripheral p: CBPeripheral,
         using manager: CBCentralManager,
-        timeout: TimeInterval = 15
+        timeout: TimeInterval = 8
     ) async -> Bool {
         guard canOperate else { return false }
         central = manager

@@ -148,7 +148,7 @@ final class ShowerFlow: ObservableObject {
     // MARK: - 内部
 
     private var timer: Timer?
-    private let workScope = SessionWorkScope()
+    private var workScope = SessionWorkScope()
     /// 关阀后要断开重连做结算，必须记住当时的 peripheral / central
     private var currentPeripheral: CBPeripheral?
     private var currentCentral: CBCentralManager?
@@ -723,10 +723,21 @@ final class ShowerFlow: ObservableObject {
         let rateResp: APIResponse<BluetoothRateOrderData>
         guard workScope.isCurrent else { return }
         do {
-            rateResp = try ApiClient.decode(BluetoothRateOrderData.self, from: rateData, path: "bluetoothRateOrder")
+            rateResp = try ApiClient.decodeShell(BluetoothRateOrderData.self, from: rateData, path: "bluetoothRateOrder")
         } catch {
             ble.disconnect()
+            AppLog.shared.w("蓝牙申请费率解码失败：\(error.localizedDescription)")
             errorMessage = "获取计费信息失败，请重试"
+            return
+        }
+
+        guard rateResp.success else {
+            ble.disconnect()
+            let code = rateResp.errorCode ?? -1
+            let msg = rateResp.displayMessage ?? "获取计费信息失败，请重试"
+            AppLog.shared.w("蓝牙申请费率被拒绝：code=\(code) msg=\(msg)")
+            errorKind = project.projectId == Session.shared.projectId ? .serverRejected : .other
+            errorMessage = msg
             return
         }
 
@@ -735,6 +746,8 @@ final class ShowerFlow: ObservableObject {
               !downBytes.isEmpty
         else {
             ble.disconnect()
+            let raw = String(data: rateData, encoding: .utf8) ?? ""
+            AppLog.shared.w("蓝牙申请费率缺少 downData：\(raw.prefix(240))")
             errorMessage = rateResp.displayMessage ?? "获取计费信息失败，请重试"
             return
         }
@@ -1956,6 +1969,14 @@ final class ShowerFlow: ObservableObject {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         Prefs.setStartedAt(sn, now)
         return Date(timeIntervalSince1970: Double(now) / 1000)
+    }
+
+    /// 重新登录后重建会话作用域，避免沿用退出登录时已 cancel 的旧 workScope 导致开阀无响应
+    func resetForCurrentSession() {
+        workScope.cancel()
+        workScope = SessionWorkScope()
+        ble.operationAllowed = { [weak self] in self?.workScope.isCurrent == true }
+        restoredOrders = ActiveOrderStore.all()
     }
 
     /// 退出登录 / 会话失效时清干净

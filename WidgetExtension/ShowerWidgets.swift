@@ -233,7 +233,7 @@ private struct WtsShowerWidgetView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .widgetURL(URL(string: "wenttoschool-widget://shower"))
+        .widgetURL(URL(string: "wenttoschool-widget://life"))
     }
 
     private var compactBody: some View {
@@ -274,6 +274,7 @@ private struct WtsShowerWidgetView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .widgetURL(URL(string: "wenttoschool-widget://shower-devices"))
     }
 
     private var wideBody: some View {
@@ -352,6 +353,7 @@ private struct WtsShowerWidgetView: View {
                     .frame(width: 68)
             }
         }
+        .widgetURL(URL(string: "wenttoschool-widget://shower-devices"))
     }
 
     private var wideBalanceTab: some View {
@@ -387,7 +389,7 @@ private struct WtsShowerWidgetView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background(cardSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(cardBorder, lineWidth: 0.75))
-            .widgetURL(URL(string: "wenttoschool-widget://shower"))
+            .widgetURL(URL(string: "wenttoschool-widget://shower-devices"))
         }
     }
 
@@ -428,6 +430,7 @@ private struct WtsShowerWidgetView: View {
                 }
             }
         }
+        .widgetURL(URL(string: "wenttoschool-widget://shower-bills"))
     }
 
     @ViewBuilder
@@ -452,7 +455,7 @@ private struct WtsShowerWidgetView: View {
                 .background(bg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         } else {
-            Link(destination: URL(string: "wenttoschool-widget://shower")!) {
+            Link(destination: URL(string: "wenttoschool-widget://shower-devices")!) {
                 HStack(spacing: 4) {
                     Image(systemName: "drop.fill")
                         .font(.system(size: 12, weight: .semibold))

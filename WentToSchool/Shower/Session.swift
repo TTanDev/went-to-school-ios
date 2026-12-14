@@ -173,8 +173,8 @@ final class Session: ObservableObject {
             "projectId": projectId,
             "telephone": telephone,
             "telPhone": telephone,
-            "phoneSystem": "android",
-            "version": "6.5.28"
+            "phoneSystem": "ios",
+            "version": "6.5.34"
         ]
     }
 

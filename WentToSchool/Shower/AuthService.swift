@@ -15,8 +15,8 @@ enum AuthService {
             "telephone": phone,
             "password": encrypted,
             "type": "0",
-            "phoneSystem": "android",
-            "version": "6.5.28"
+            "phoneSystem": "ios",
+            "version": "6.5.34"
         ], withAuth: false, tag: "login")
 
         let resp = try ApiClient.decode(LoginData.self, from: data, path: "login")
@@ -32,8 +32,8 @@ enum AuthService {
             "telephone": phone,
             "smsCode": smsCode,
             "type": "5",
-            "phoneSystem": "android",
-            "version": "6.5.28"
+            "phoneSystem": "ios",
+            "version": "6.5.34"
         ], withAuth: false, tag: "smsLogin")
 
         let resp = try ApiClient.decode(LoginData.self, from: data, path: "smsLogin")

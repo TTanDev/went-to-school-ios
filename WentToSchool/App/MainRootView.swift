@@ -13,6 +13,8 @@ struct MainRootView: View {
 
     @State private var tab = 0
     @State private var lifePath = NavigationPath()
+    @State private var lifeScrollAnchor: String?
+    @State private var lifeScrollRevision = UUID()
 
     // 趣智校园业务容器（跨 Tab 存活）
     @StateObject private var flow = ShowerFlow()
@@ -82,6 +84,8 @@ struct MainRootView: View {
                         flow: flow,
                         deduct: deduct,
                         path: $lifePath,
+                        scrollAnchor: $lifeScrollAnchor,
+                        scrollRevision: lifeScrollRevision,
                         onResumeOrder: { showerMinimized = false }
                     )
                     .tabItem { Label("生活", systemImage: "sparkles") }
@@ -147,6 +151,7 @@ struct MainRootView: View {
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            consumeAppDestination()
             await updateMonitor.checkSilentlyIfNeeded()
             await runSilentRefresh()
             while !Task.isCancelled {
@@ -155,6 +160,9 @@ struct MainRootView: View {
                 await updateMonitor.checkSilentlyIfNeeded()
                 await runSilentRefresh()
             }
+        }
+        .onChange(of: widgets.destinationRevision) { _, _ in
+            consumeAppDestination()
         }
         .modifier(ShowerLifecycleModifier(
             session: session,
@@ -212,6 +220,7 @@ struct MainRootView: View {
     }
 
     private func startShowerServices() async {
+        flow.resetForCurrentSession()
         wireShowerProviders()
         store.resetForCurrentSession()
         kickWatch.start()
@@ -284,6 +293,37 @@ struct MainRootView: View {
             lifePath.append(LifeRoute.showerDevices)
         }
         notifications.destinationTab = nil
+    }
+
+    @MainActor private func consumeAppDestination() {
+        guard let dest = widgets.pendingDestination else { return }
+        widgets.pendingDestination = nil
+        userPresentation.page = nil
+        showerMinimized = true
+        switch dest {
+        case .timetable:
+            tab = 0
+            lifePath = NavigationPath()
+        case .life(let anchor):
+            tab = 1
+            lifePath = NavigationPath()
+            if let anchor {
+                lifeScrollAnchor = anchor
+                lifeScrollRevision = UUID()
+            }
+        case .showerDevices:
+            tab = 1
+            lifePath = NavigationPath()
+            if session.isLoggedIn {
+                lifePath.append(LifeRoute.showerDevices)
+            }
+        case .showerBills:
+            tab = 1
+            lifePath = NavigationPath()
+            if session.isLoggedIn {
+                lifePath.append(LifeRoute.showerBills)
+            }
+        }
     }
 
     @MainActor @discardableResult private func consumeWidgetNavigation() -> Bool {
@@ -498,6 +538,7 @@ private struct ShowerLifecycleModifier: ViewModifier {
                 if phase != .active { flow.stopOrderWatch() }
                 guard phase == .active, session.isLoggedIn else { return }
                 Task {
+                    await kickWatch.probeNow()
                     await openActiveShowerFromLiveActivity()
                     await processWidgetCommand()
                     await processNotificationActions()

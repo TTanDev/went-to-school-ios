@@ -35,12 +35,32 @@ struct PublicQueryResult {
 
 /// 免登录公共电费查询端点客户端。
 ///
-/// 端点列表由 OSS 上的 port.json 维护（接口地址不展示给用户），按顺序探测 /healthy 选出第一个可用端点。
+/// 节点清单由网关 https://cxwg.ttan.xin/port 维护（接口地址不展示给用户），按顺序探测 /healthy 选出第一个可用端点。
 /// 端点是全校共享的配额池：429 直接按返回的分钟数冷却，500/502 不自动重试，
 /// 查询超时留给服务端完成它自己的重试（服务端最坏约 20 秒）。
 enum PublicElectricityClient {
-    static let portListURL = URL(string: "https://ttan-wtsa.oss-cn-guangzhou.aliyuncs.com/port.json")!
+    static let portListURL = URL(string: "https://cxwg.ttan.xin/port")!
     static let noEndpointMessage = "当前无可用查询端点，请稍后再试"
+
+    private actor EndpointListCache {
+        private let ttl: TimeInterval = 15
+        private var endpoints: [String] = []
+        private var fetchedAt: Date?
+
+        func get() -> [String]? {
+            guard let fetchedAt, !endpoints.isEmpty, Date().timeIntervalSince(fetchedAt) < ttl else {
+                return nil
+            }
+            return endpoints
+        }
+
+        func set(_ list: [String]) {
+            endpoints = list
+            fetchedAt = Date()
+        }
+    }
+
+    private static let listCache = EndpointListCache()
 
     private static let listSession: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
@@ -65,20 +85,29 @@ enum PublicElectricityClient {
 
     // MARK: - 端点列表
 
-    /// 拉取端点列表，容忍字符串 / 数组 / 对象三种写法，条目可写成域名或完整地址
-    static func fetchEndpoints() async throws -> [String] {
+    /// 从网关拉取节点清单（支持 15 秒本地缓存，节点异常时可跳过缓存重取）
+    static func fetchEndpoints(forceRefresh: Bool = false) async throws -> [String] {
+        if !forceRefresh, let cached = await listCache.get() {
+            return cached
+        }
         var req = URLRequest(url: portListURL)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         let data: Data
+        let response: URLResponse
         do {
-            (data, _) = try await listSession.data(for: req)
+            (data, response) = try await listSession.data(for: req)
         } catch {
             throw PublicQueryError(message: "获取查询端点列表失败，请检查网络后重试")
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            throw PublicQueryError(message: "获取查询端点列表失败（HTTP \(status)）")
         }
         let endpoints = parseEndpoints(data)
         guard !endpoints.isEmpty else {
             throw PublicQueryError(message: noEndpointMessage)
         }
+        await listCache.set(endpoints)
         return endpoints
     }
 
@@ -164,7 +193,7 @@ enum PublicElectricityClient {
 
     /// 按顺序探测端点列表，返回第一个可用端点；全部因配额耗尽不可用时提示「查询人数过多」
     static func resolveEndpoint(excluding: Set<String> = []) async throws -> String {
-        let endpoints = try await fetchEndpoints().filter { !excluding.contains($0) }
+        let endpoints = try await fetchEndpoints(forceRefresh: !excluding.isEmpty).filter { !excluding.contains($0) }
         guard !endpoints.isEmpty else {
             throw PublicQueryError(message: noEndpointMessage)
         }

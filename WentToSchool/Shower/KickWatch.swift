@@ -49,6 +49,11 @@ final class KickWatch: ObservableObject {
         task = nil
     }
 
+    /// 回到前台时立即探测一次（不再干等 25 秒）
+    func probeNow() async {
+        await tick()
+    }
+
     private func tick() async {
         // 已经登出了（正常退出或被挤）就不用再问了
         guard Session.shared.isLoggedIn, Session.shared.kickedReason == nil else { return }

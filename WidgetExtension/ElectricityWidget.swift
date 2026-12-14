@@ -172,7 +172,7 @@ struct ElectricityWidgetView: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .containerBackground(for: .widget) { bgGradient }
-        .widgetURL(URL(string: "wenttoschool-widget://life"))
+        .widgetURL(URL(string: "wenttoschool-widget://life#electricity"))
     }
 
     private func timeLabel(_ date: Date) -> String {
