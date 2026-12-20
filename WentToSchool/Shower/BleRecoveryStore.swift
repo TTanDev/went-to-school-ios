@@ -1,6 +1,6 @@
 import Foundation
 
-/// Android BleShowerController.Session 的恢复字段；不持久化凭证或费率包。
+/// 蓝牙水控会话的恢复字段；不持久化登录凭证或费率包。
 struct BleRecoveryRecord: Codable {
     let owner: String
     let snCode: String

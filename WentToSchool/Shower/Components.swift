@@ -11,11 +11,10 @@ struct InstantButtonStyle: ButtonStyle {
 
 // MARK: - 尾部优先省略
 
-/// 单行文本，**尾部优先省略**（保留结尾）。
+/// 单行文本，尾部优先省略（保留结尾）。
 ///
-/// 为什么需要：设备名有辨识度的部分在**结尾**（房号 `320洗手台`），
-/// MAC 的厂商前缀是固定的、区别也在末尾。普通 `Text` 放不下时会折行，
-/// 把卡片撑变形——Android 注释里专门写了这个坑（系统字体调大更明显）。
+/// 设备名有辨识度的部分在结尾（如房号与位置），MAC 厂商前缀也固定、差异在末尾。
+/// 普通 `Text` 放不下时会折行把卡片撑变形，系统大字号下尤为明显。
 struct TailEllipsisText: View {
     let text: String
     var fontSize: CGFloat = 15
@@ -55,14 +54,10 @@ struct LegendDot: View {
 
 // MARK: - 设备图标
 
-/// 设备图标块：彩色圆角底 + 图标
+/// 设备图标块：彩色圆角底 + 图标。
 ///
-/// 花洒 / 牙刷用项目自己的矢量图标（`DeviceIcons`），其余（饮水机）仍画 emoji——
-/// 和 Android 的 `DeviceGlyph` 完全一致：那张映射表只覆盖这两个，
-/// 数据层继续用 emoji 字符串，老数据零迁移。
-///
-/// ⚠️ 图标固定用**白色**：它压在设备类型色的圆底上（洗手台橙、饮水机绿、其余蓝），
-/// 单色图标跟底色同色就糊了。
+/// 花洒与牙刷使用内置矢量图标（`DeviceIcons`），其余类型沿用 emoji，数据层无需迁移。
+/// 图标固定用白色，避免与设备类型底色（洗手台橙、饮水机绿、其余蓝）撞色糊成一团。
 struct DeviceGlyph: View {
     let emoji: String
     var boxSize: CGFloat = 48
@@ -139,7 +134,7 @@ struct WtsToast: View {
 
 // MARK: - 按钮样式
 
-/// 强调色实心按钮（圆角 16，对照 Android 的 `RoundedCornerShape(16.dp)`）
+/// 强调色实心按钮（圆角 16）
 struct AccentButtonStyle: ButtonStyle {
     let colors: AppColorSet
     var radius: CGFloat = 16

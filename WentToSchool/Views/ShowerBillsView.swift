@@ -1,21 +1,14 @@
 import SwiftUI
 
-/// 账单页 —— 二开 v2：**完全原生化**（原生 List/insetGrouped）。
-///
-/// - 余额：Section 信息行（趣智校园余额），手动填写初始金额走原生 alert（含输入框）
-/// - 消费趋势：List 内原生 DisclosureGroup 折叠，内部图表逻辑不变
-/// - 账单：最近 20 次的 List 行，点按弹原生 sheet 详情
-/// - 代扣：原生 alert 二次确认（动钱操作保留确认步骤）
-/// - 功能与原版完全一致：余额估算、未支付代扣、下拉刷新、小组件打开账单
+/// 账单页（余额、消费趋势、最近 20 笔账单及未支付代扣）。
 struct ShowerBillsView: View {
     @ObservedObject private var widgets = WidgetBridge.shared
     @Environment(\.appColors) private var colors
 
-    /// 账单/余额由容器层持有（对照 Android 的 MainViewModel），
-    /// 页面切走再切回来不会重新请求
+    /// 账单与余额由容器层持有，页面切换不重复请求
     @ObservedObject var store: AppDataStore
     @ObservedObject var flow: ShowerFlow
-    /// 未支付账单 + 代扣（对照 Android 的 MainViewModel 同名部分）
+    /// 未支付账单与手动代扣服务
     @ObservedObject var deduct: DeductService
 
     @State private var detailBill: BillDTO?
@@ -24,7 +17,7 @@ struct ShowerBillsView: View {
     @State private var showEditDialog = false
     @State private var editValue = ""
 
-    /// 列表只显示最近 20 次（对照 Android 的 `billList = all.take(20)`）
+    /// 列表仅展示最近 20 笔账单
     private var recent: [BillDTO] { Array(store.bills.prefix(20)) }
 
     private var balanceTitle: String { "趣智校园余额" }

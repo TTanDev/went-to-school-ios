@@ -1,19 +1,14 @@
 import CoreFoundation
 import Foundation
 
-/// 「这一单花了多少钱」的查询与回退 —— 逐条对照 Android 的 `data/SettlementEngine.kt`。
+/// 订单消费金额的结算查询与回退引擎。
 ///
-/// ## 三态，不能只用 `Double?`
+/// 采用三态而非 `Double?`：
+/// - `.found(x)`：拿到正数金额，直接展示
+/// - `.knownZero`：接口明确返回 0，需走零确认流程
+/// - `.unknown`：网络失败或尚未出账，保持「结算中」
 ///
-/// | 状态 | 含义 | 界面 |
-/// |---|---|---|
-/// | `.found(x)` | 拿到了大于 0 的金额 | 「本次消费 ¥x」 |
-/// | `.knownZero` | 接口明确说 `consumeMoney` 就是 0 | 还要再确认，见下 |
-/// | `.unknown` | 没拿到（网络失败 / 还没结算 / 结构不认识） | 「结算中」 |
-///
-/// 「字段不存在」和「字段就是 0」是**两件不同的事**：前者是「还不知道，继续等」，
-/// 后者是「确实没花钱，可以收工」。用一个 `nil` 合并掉的话，
-/// 开完水马上停的单子会一直停在「结算中」。
+/// 「字段不存在」和「字段就是 0」含义不同，合并成 `nil` 会导致刚开即关的零消费订单一直卡在结算中。
 enum SettlementEngine {
 
     // MARK: - 对外
@@ -36,8 +31,7 @@ enum SettlementEngine {
         var sawDefiniteZero = false
 
         if !orderNo.isEmpty {
-            // ① 快速探测：命中正数立刻收工。
-            //    实测（Android 27 次调用）第 1 轮就是终值，不能让有消费的单子干等。
+            // ① 快速探测：命中正数立刻收工（实测第 1 轮通常就是终值，避免有消费的单子干等）。
             probe: for attempt in 0 ..< probeRounds {
                 guard SessionWork.isCurrent(generation) else { return nil }
                 let result = await queryConsumeResult(orderNo: orderNo, snCode: snCode, project: project)
@@ -112,10 +106,8 @@ enum SettlementEngine {
 
     /// `/order/consumeOrder/result/query`
     ///
-    /// ⚠️ 这里故意走**原始 JSON 串**而不是 `Decodable` 模型：
-    /// 不同学校的字段名/类型不一样（`consumeMoney` 有数字也有字符串），
-    /// 声明成固定模型会一解码就失败，然后整条主路径静默失效。
-    /// Android 端也是同样的理由（`consumeOrderResultRaw`）。
+    /// 刻意走原始 JSON 解析而非固定 `Decodable` 模型：不同学校字段类型不统一
+    /// （`consumeMoney` 有时是数字有时是字符串），强类型解码失败会让主结算路径静默失效。
     private static func queryConsumeResult(orderNo: String, snCode: String, project: ProjectAuthContext) async -> MoneyProbe {
         do {
             let data = try await ApiClient.post(
@@ -265,7 +257,7 @@ enum SettlementEngine {
         return probe
     }
 
-    // MARK: - 常量（与 Android 完全一致）
+    // MARK: - 轮询常量
 
     /// 主路径问几轮。实测第 1 轮就是最终值，两轮足够（第二轮只在拿到 0 时用）
     private static let probeRounds = 2

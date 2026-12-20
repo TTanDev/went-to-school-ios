@@ -7,7 +7,7 @@ enum SessionWork {
     }
 }
 
-/// 对照 Android sessionJob：子任务继承登录代次，退出时一起取消。
+/// 会话级任务作用域：子任务继承当前登录代次，退出登录时统一取消。
 @MainActor final class SessionWorkScope {
     let generation = Session.shared.requestGeneration
     private var stopped = false

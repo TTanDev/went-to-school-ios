@@ -1,6 +1,6 @@
 import Foundation
 
-/// 展示用预扣额度，与 Android enterShowerState / ensureActiveOrder 一致：设备配置优先。
+/// 展示用预扣额度解析：设备配置优先。
 /// 订单接口可能返回占位 0，不能用它覆盖设备的 withholdMoney；不改变扣款或结算请求。
 enum PreDeductPolicy {
     static func resolve(device: Double?, savedOrder: Double? = nil,

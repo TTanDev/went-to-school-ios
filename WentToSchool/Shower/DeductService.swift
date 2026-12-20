@@ -1,15 +1,10 @@
 import Foundation
 import Combine
 
-/// 单笔代扣的结果 —— 逐条对照 Android `MainViewModel.DeductResult`。
+/// 单笔代扣结果。
 ///
-/// ## 为什么「失败」和「结果未知」必须分开
-///
-/// 分不清的代价很实在：请求已经发到服务端、只是没拿到答复时，如果报「失败」，
-/// 界面就会把按钮放回去让用户重试 —— 而服务端可能**已经扣过了**，
-/// 那一下就是**扣两次**。
-///
-/// 所以 `unknown` 既不能说成功也不能说失败，只能重新查一次服务端来定夺。
+/// 必须把「明确失败」和「结果未知」分开：请求已发但没收到答复时若按失败处理，
+/// 界面放回重试按钮，用户再点一次就可能重复扣款；`unknown` 只能重新查服务端定夺。
 enum DeductResult {
     case ok(consumeDate: String)
     /// 服务端**明确**说没成（余额不足、账户异常…），可以放心重试
@@ -28,16 +23,12 @@ struct DeductSummary {
     let firstFailReason: String?
 }
 
-/// 未支付账单（残留账单）+ 手动代扣 —— 逐条对照 Android
-/// `MainViewModel.loadUnpaidBills / requestDeduct / deductAllUnpaid`。
+/// 未支付账单（残留账单）查询与手动代扣服务。
 ///
-/// ⚠️ 这是**动钱**的一层，三条约束不能松：
-///
-/// 1. **防重**：并发点两下只能扣一次。`deductingConsumeDate` 非 nil 期间一律拒绝，
-///    而且必须回调告知被挡住（静默返回的话调用方已经关了弹窗，用户以为在扣）。
-/// 2. **失败不清列表**：拉取失败就保持原样，否则按钮会凭空消失。
-/// 3. **结果未知要复核**：扣完重新拉一次未支付列表，账单还在 = 没扣成，
-///    不在了 = 扣成了。这是唯一能确定答案的办法，不能靠猜。
+/// 涉及真实扣款，守住三条底线：
+/// 1. 防重：`deductingConsumeDate` 非 nil 期间拒绝并发触发，并显式回调告知被拦截。
+/// 2. 失败不清列表：拉取失败保留原列表，避免补扣入口凭空消失。
+/// 3. 未知必复核：扣款超时/断连后重拉未支付列表，还在=未扣成，不在=已扣成，绝不靠猜。
 @MainActor
 final class DeductService: ObservableObject {
     private let generation = Session.shared.requestGeneration

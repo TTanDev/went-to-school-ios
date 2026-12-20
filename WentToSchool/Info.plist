@@ -17,7 +17,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.5.0</string>
+	<string>1.6.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -30,10 +30,11 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>12</string>
+	<string>13</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>xiquer</string>
+		<string>pinduoduo</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>用于搜索并连接校园热水器，控制开阀与关阀</string>

@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// 消费趋势卡 —— 逐条对照 Android 的 `SpendingTrendCard.kt`。
+/// 消费趋势卡。
 ///
-/// 四个状态（时间范围 / 图表类型 / 折叠 / 选中点）**跨会话保留**：
-/// Android 那边原来用 `remember` 存在 Composable 里，退出「我的」再进来就复位，
-/// 用户每次都得重新点一遍。这里初始化从 `Prefs` 读、变化时写回。
+/// 时间范围、图表类型、折叠态与选中点通过 `Prefs` 持久化，切换页面再回来无需重新点选。
 struct SpendingTrendCard: View {
     let bills: [BillDTO]
     let loading: Bool
@@ -142,7 +140,7 @@ struct SpendingTrendCard: View {
         return "\(shortDate(p.date))  \(MoneyFormat.withSymbol(p.amount)) · \(p.count)次"
     }
 
-    /// 两三个小胶囊组成的分段控件（对照 `TrendRangeControl` / `TrendChartTypeControl`）
+    /// 分段切换控件（时间范围 / 图表类型）
     private func segmented(
         items: [(key: String, label: String)],
         selected: String,
@@ -176,7 +174,7 @@ struct SpendingTrendCard: View {
     }
 }
 
-/// 折线图 / 柱状图（Canvas 手绘，对照 Android 的 `TrendChart`）
+/// 折线图 / 柱状图（Canvas 手绘）
 private struct TrendChartView: View {
     let points: [SpendingAnalytics.DailySpend]
     let isBar: Bool

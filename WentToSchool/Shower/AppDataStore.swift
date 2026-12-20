@@ -1,18 +1,10 @@
 import Combine
 import Foundation
 
-/// 跨页面共享的数据 —— **iOS 版的 "ViewModel"**。
+/// 跨页面共享的数据仓库（由 `MainTabView` 持有）。
 ///
-/// ## 为什么要有这个
-///
-/// Android 那边账单、余额都存在 `MainViewModel` 里，而 ViewModel 的生命周期
-/// 比页面长：切走再切回来，页面重建但数据还在，不会重新拉接口。
-///
-/// iOS 的 `View` 每次切回来都是**新的实例**，`@State` 会重新初始化，
-/// 于是每切一次就重新请求一次账单 —— 用户看到的就是「明明加载过，切回来又要等」。
-///
-/// 所以把账单/余额提到这一层（由 `MainTabView` 持有，和 ViewModel 一个位置），
-/// 页面只负责读。下拉刷新时才显式调 `reload()`。
+/// SwiftUI `View` 切换后会重建，把账单、余额与设备台账提升到容器层缓存，
+/// 页面切换时不重复请求，仅在下拉刷新时显式调用 `reload()`。
 @MainActor
 final class AppDataStore: ObservableObject {
 
@@ -29,11 +21,8 @@ final class AppDataStore: ObservableObject {
     @Published private(set) var loaded = false
     @Published private(set) var billsError: String?
 
-    /// 台账（snCode → DeviceInfo）。
-    ///
-    /// ⚠️ 必须放这里：放到页面的 `@State` 里，切走再切回来页面重建就丢了，
-    /// 设备列表会先闪回广播名（`KLCXKJ-Water`）再变回房间名。
-    /// Android 那边这份数据在 MainViewModel 里，跨页面一直在。
+    /// 台账缓存（snCode → DeviceInfo）。
+    /// 放在容器层避免页面重建后设备名短暂闪回蓝牙广播名（`KLCXKJ-Water`）。
     @Published private(set) var deviceInfos: [String: DeviceInfo] = [:]
     @Published private(set) var deviceLookupMessages: [String: String] = [:]
     /// 正在查询的 snCode，避免同一台设备并发重复请求
@@ -177,12 +166,10 @@ final class AppDataStore: ObservableObject {
         balanceRevision = UUID()
     }
 
-    /// 查台账。已经有结果就直接返回，不重复请求。
+    /// 查台账（每轮扫描每台设备只查一次）。
+    /// 蓝牙扫描回调约每 200ms 触发一次，不做收敛会对同一台查不到的设备疯狂重查。
     ///
-    /// ⚠️ 每台设备**每轮扫描只查一次**（对照 Android `addDevice` 的注释）：
-    /// 扫描回调对同一台设备每 ~200ms 就来一条，不收敛的话查不到的设备会被无限重查
-    /// （Android 实测日志里 13 秒对同一个 MAC 发了 35 次）。
-    /// 直接写入一份台账结果（扫码绑定等已经拿到 DeviceInfo 的场景）
+    /// 直接写入一份台账结果（扫码绑定等已拿到 DeviceInfo 的场景）
     func putDeviceInfo(_ info: DeviceInfo, sn: String) {
         guard sessionIsCurrent else { return }
         deviceLookupMessages[sn] = nil
@@ -278,7 +265,7 @@ final class AppDataStore: ObservableObject {
     }
 
     func cancelRequests() {
-        // 与 Android sessionJob.cancel 一致：旧实例不允许再发请求或接受回调。
+        // 会话取消后，旧实例不允许再发请求或接收回调
         requestsCancelled = true
         billsTask?.cancel()
         profileTask?.cancel()

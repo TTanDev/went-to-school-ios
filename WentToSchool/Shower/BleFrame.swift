@@ -1,8 +1,6 @@
 import Foundation
 
-/// 水控设备的**帧协议**（纯函数，无状态，可单测）。
-///
-/// 移植自 Android 的 `ble/BleFrame.kt`，字节级完全一致。
+/// 水控设备的 BLE 帧协议（纯函数，无状态，可单测）。
 ///
 /// ## 二进制帧
 ///
@@ -12,7 +10,7 @@ import Foundation
 /// ```
 ///
 /// - `len` = `data.count + 3`（下标 3、4、5 三个字节算进长度）
-/// - **crc** = `(sum(data) + 0x80 + cmd) % 256`
+/// - `crc` = `(sum(data) + 0x80 + cmd) % 256`
 /// - 总长 = `data.count + 8`
 ///
 /// ## 线上帧（真正写入 BLE 特征的字节）
@@ -21,8 +19,8 @@ import Foundation
 /// 0x23('#') + 二进制帧的大写 HEX 文本(ASCII) + 0x0A('\n')
 /// ```
 ///
-/// ⚠️ 发的是 **HEX 文本**而不是原始二进制——直接写二进制，设备不会报错，
-/// 只会静默不理你。这个坑 Android 端踩过，注释里专门写了。
+/// 线上发的是 ASCII HEX 文本而非原始二进制——直接发二进制水表既不报错也不回话，
+/// 只会装死到底。
 enum BleFrame {
 
     static let head: UInt8 = 0x60
@@ -125,7 +123,7 @@ enum BleFrame {
         return s
     }
 
-    /// 带空格的大写 HEX，便于和日志对照
+    /// 带空格的大写 HEX，便于抓包和日志排查
     static func toHexSpaced(_ bytes: [UInt8]) -> String {
         bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
     }

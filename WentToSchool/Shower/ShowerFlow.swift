@@ -19,9 +19,7 @@ struct ActiveOrder {
     let autoDisConSec: Int
 
     var elapsedSeconds: Int {
-        // ⚠️ 走**持久化**的开阀时间戳：App 被杀/切后台被回收后重新打开，
-        // 计时必须接着走，不能从 0 重来（否则用户以为刚开的阀）。
-        // 对照 Android `ShowerController.elapsedSeconds`，那边也是纯读 Prefs。
+        // 走持久化的开阀时间戳：进程被回收重开后计时需接着走，不能从 0 重来。
         let ms = Prefs.startedAt(snCode)
         if ms > 0 {
             return max(0, Int((Int64(Date().timeIntervalSince1970 * 1000) - ms) / 1000))
@@ -36,15 +34,14 @@ struct ActiveOrder {
     var autoDisConRemain: Int { channel.usesAppAutoClose ? Prefs.autoDisconRemain(snCode) : 0 }
 }
 
-/// 开阀失败的类型 —— 对照 Android 的 `ShowerErrorKind`。
-///
-/// 只有 `.serverRejected` 才可能和「欠费」有关，才该引导用户去补扣。
+/// 开阀失败类型。
+/// 仅 `.serverRejected` 可能与欠费相关，适合引导用户补扣。
 enum ShowerErrorKind {
     case serverRejected
     case other
 }
 
-/// 自动关停提示（对照 Android 的 `showAutoCloseDialog`）
+/// 自动关停提示数据
 struct AutoCloseNotice {
     let deviceName: String
     let elapsedSeconds: Int
@@ -94,11 +91,8 @@ final class ShowerFlow: ObservableObject {
         usePageVisible = target
         AppLog.shared.i("使用页显示=\(target)，原因=\(reason)，设备=\(activeOrder?.snCode ?? "无")")
     }
-    /// 已落盘、但当前**没进入使用页**的订单（App 重启 / 在别处开的阀）。
-    ///
-    /// 首页那张「使用中的设备」卡片读它 —— 对照 Android：
-    /// `activeOrders` 列表才是「有没有在用水」的事实来源，
-    /// 内存里的 `isShowering` 只表示「界面是不是停在使用页」。
+    /// 已落盘、但当前未进入使用页的订单（App 重启或外部开阀）。
+    /// `activeOrders` 列表是「是否正在用水」的唯一事实来源，内存态只表示界面是否停在使用页。
     @Published private(set) var restoredOrders: [ActiveOrderRecord] = []
     /// 「正在开启」弹窗是否显示
     @Published private(set) var isStarting = false
@@ -135,14 +129,12 @@ final class ShowerFlow: ObservableObject {
     .eraseToAnyPublisher()
     /// 自动关停弹窗
     @Published var autoClose: AutoCloseNotice?
-    /// MQTT 推来的消费金额（元）。nil = 还没收到；使用中没有实时扣费推送。
-    ///
-    /// 对照 Android `handleMqttMessage` 保留展示更新，**不参与结算**。
-    /// 服务端仅在订单结束时推送消费数据，不能据此承诺使用中实时金额。
+    /// MQTT 推送的消费金额（元），仅用于展示，不参与最终结算。
+    /// 服务端只在订单结束时推送消费数据，使用中无实时扣费推送。
     @Published private(set) var liveConsumed: Double?
 
     let ble = BleSession()
-    /// MQTT 只是加速器：连不上就安静降级，绝不阻断开阀（Android 同）
+    /// MQTT 仅为加速通道：连不上安静降级，绝不阻断开阀
     private let mqtt = MqttClient()
 
     // MARK: - 内部
@@ -181,10 +173,8 @@ final class ShowerFlow: ObservableObject {
 
     // MARK: - 持久化
 
-    /// 落盘当前订单 —— 对照 Android `ShowerController.ensureActiveOrder` 下的那一套。
-    ///
-    /// ⚠️ 顺序有讲究：**先把计时写进去，再写订单**。反过来的话会出现
-    /// 「订单在、计时为 0」的中间态，卡片会显示 00:00 并从零开始走秒。
+    /// 落盘当前订单。
+    /// 必须先写计时再写订单，避免出现「订单在、计时为 0」的中间态导致卡片从 00:00 重跑。
     private func persist(_ order: ActiveOrder) {
         guard workScope.isCurrent else { return }
         deviceRevisions[order.snCode, default: 0] &+= 1
@@ -197,9 +187,7 @@ final class ShowerFlow: ObservableObject {
             Prefs.setAutoDisconRemain(order.snCode, seconds: order.autoDisConSec)
         }
         if ActiveOrderStore.find(order.snCode) != nil {
-            // ⚠️ 已有记录时**不能整条覆盖**：`orderNo` 是轮询/恢复才补上的，
-            // 覆盖成空串之后关阀、结算全都问不出这一单。
-            // （对照 Android `ensureActiveOrder`：「有则不动，无则加入」）
+            // 已有记录时不整条覆盖：`orderNo` 多在轮询/恢复阶段补齐，覆成空串会让后续关阀和结算失明。
             if !order.orderNo.isEmpty {
                 ActiveOrderStore.updateOrderNo(snCode: order.snCode, orderNo: order.orderNo)
             }
@@ -239,7 +227,7 @@ final class ShowerFlow: ObservableObject {
         // 使用中通知：同一 identifier 重复 add 只会替换，不会刷屏
         AppNotifications.shared.inUse(device: order.device.displayName, snCode: order.snCode,
                                       orderNo: order.orderNo, startedAt: Prefs.startedAt(order.snCode))
-        // 立刻给这一单起监控（Android 在 enterShowerState 里启动 ShowerWatchService）
+        // 立即启动该订单的后台监控
         startOrderWatch()
     }
 
@@ -266,16 +254,13 @@ final class ShowerFlow: ObservableObject {
         restoredOrders = ActiveOrderStore.all()
     }
 
-    /// 服务端/设备确认这台**已经结束**，而本地还留着记录（自动关停、被外部关掉）。
-    ///
-    /// 专供「没走 `close()` 的结束路径」使用 —— Android 那边的 `markFinished`。
-    /// 不调它的话卡片会一直卡在「使用中」。
+    /// 服务端或设备已确认结束、但本地仍留有记录时调用（如自动关停或外部关闭），避免卡片卡在使用中。
     func markFinished(_ snCode: String) {
         guard !snCode.isEmpty else { return }
         clearDeviceState(snCode)
     }
 
-    /// 关阀**没成功**时把刚清掉的本地状态放回去（对照 Android `restoreActiveOrder`）
+    /// 关阀未确认成功时恢复刚清理掉的本地状态
     func restoreActiveOrder(snCode: String, orderNo: String, startedAtMs: Int64) {
         guard workScope.isCurrent else { return }
         guard !snCode.isEmpty else { return }
@@ -295,13 +280,8 @@ final class ShowerFlow: ObservableObject {
 
     // MARK: - 开阀
 
-    /// 统一入口：自动决定走云端还是蓝牙。
-    ///
-    /// ## 允许多单同时存在
-    ///
-    /// 对照 Android：活跃订单是**列表**，一个账号可以同时开着两台设备
-    /// （比如边洗衣服边接水）。`activeOrder` 只表示「使用页当前显示哪一单」，
-    /// 其它单继续留在 `ActiveOrderStore` 里，首页照样能看到、能恢复。
+    /// 统一开阀入口（自动分流云端或蓝牙通道）。
+    /// 活跃订单按列表存储，允许同一账号同时开启多台设备；`activeOrder` 只代表当前使用页展示的那一单。
     func open(device: DeviceInfo, peripheral: CBPeripheral?, central: CBCentralManager?) async {
         if SessionWork.generation == nil {
             await workScope.run(fallback: ()) { await self.open(device: device, peripheral: peripheral, central: central) }
@@ -547,11 +527,8 @@ final class ShowerFlow: ObservableObject {
                     return
                 }
             }
-            // state=3/6：设备**已关阀但有遗留未结算记录**（上一笔结算失败留下的）。
-            //
-            // 官方 App 此时走 confirmValveClosed(collect=true) 补结算：0x85 采集 → 上传 →
-            // 0x86 写回，清掉记录后设备回到空闲。**不处理的话这台设备永远开不了阀** ——
-            // 以前这里直接报「请先用安卓端结清」，那是拿 iOS 的缺功能去要求用户。
+            // state=3/6：设备已关阀但有遗留未结算记录（上一笔结算中断留下）。
+            // 先走 0x85 采集 → 上传 → 0x86 写回清掉记录，否则这台水表会一直卡死开不了阀。
             openingText = "正在结清上一笔遗留账单…"
             AppLog.shared.i("蓝牙设备有遗留未结算数据（state=\(st.state)），先补结算")
             let settled = await settlePendingRecords(
@@ -794,15 +771,8 @@ final class ShowerFlow: ObservableObject {
 
     /// 关阀。
     ///
-    /// ## 核心语义（对照 Android 的 `stopBleShower` / `stopShower`）
-    ///
-    /// **水确认关掉就立刻退出使用页**，结算在后台异步做，结果用 toast 告诉用户。
-    ///
-    /// 以前的实现把「关阀 + 重连 + 采集 + 上传」串成一整条 await 链，
-    /// 任何一步失败或卡住，界面就停在「正在关闭…」——而用户看到的阀门其实早就关了。
-    /// 这是真机上「一直卡住正在关闭」的直接原因，必须这样拆开。
-    ///
-    /// 只有**水可能还在流**时才留在页面（让用户能重试）。
+    /// 核心语义：阀门确认关闭后立即退出使用页，结算转入后台异步完成并通过 toast 告知结果。
+    /// 把重连/采集/上传串在关阀主链里会导致界面死卡「正在关闭…」；仅在阀门可能仍在出水时停留重试。
     func close() async {
         if SessionWork.generation == nil {
             await workScope.run(fallback: ()) { await self.close() }
@@ -839,7 +809,7 @@ final class ShowerFlow: ObservableObject {
     }
 
     private func closeCloud(_ order: ActiveOrder, elapsed: Int, automatic: Bool) async {
-        // 对照 Android 停止流程断开 MQTT；最终金额以结算查询为准。
+        // 关阀时断开 MQTT，最终金额以结算查询为准
         defer { mqtt.disconnect() }
         guard let project = order.project, ProjectAuthRepository.isCurrent(project) else {
             toast = "设备账户不可用，请刷新"
@@ -974,12 +944,10 @@ final class ShowerFlow: ObservableObject {
 
     // MARK: - 结算
 
-    /// 蓝牙结算（关阀之后调用，此时**已经不在使用页**）
+    /// 蓝牙结算（关阀之后调用，此时已退出使用页）。
     ///
-    /// 六步里第 ② 步「断开重连」是关键：Android 端 2026-09-30 用同一笔订单实测对比过，
-    /// 同一连接里「关阀后立刻采集」会被服务端判 226「加密校验失败」、账单停在 0.0；
-    /// 断开重连后再采集才被接受。原因是重连后设备才给出新的 `randomNumber`，
-    /// 而上传签名用的正是它。
+    /// 第 ② 步「断开重连」绝对不能省：同一条连接里关阀后立刻采集上传，服务端会直接甩 226
+    /// 「加密校验失败」且账单停在 0.0——只有重连后水表才会吐出新的 `randomNumber` 供上传验签。
     private func settleBle(_ order: ActiveOrder, pending: PendingSettlement, autoClosed: Bool = false) async {
         guard workScope.isCurrent else { return }
 
@@ -1063,14 +1031,9 @@ final class ShowerFlow: ObservableObject {
         }
     }
 
-    /// 蓝牙「采集 → 上传 → 写回」——逐条对照 Android 的
-    /// `BleShowerController.settlePending`。
-    ///
-    /// 两个调用点共用：
-    /// 1. 关阀后的结算
-    /// 2. 开阀前发现设备 `state=3/6`（有遗留未结算记录）的**补结算**
-    ///
-    /// 上传被接受和设备记录已清除分别返回，保留已记账金额（元）。
+    /// 蓝牙「采集 → 上传 → 写回」三段式结算。
+    /// 供关阀后正常结算，以及开阀前 `state=3/6` 遗留记录补结算共用。
+    /// 分别返回上传是否受理与设备记录是否清除，保留已记账金额（元）。
     @discardableResult
     private func settlePendingRecords(
         expectedMac: String,
@@ -1189,14 +1152,9 @@ final class ShowerFlow: ObservableObject {
                          deviceStillOccupied: deviceStillOccupied)
     }
 
-    /// 处理 MQTT 推送 —— 逐条对照 Android `handleMqttMessage`。
-    ///
-    /// 两个用途：
-    /// 1. **补 orderNo**：开阀时服务端可能还没生成，推送里带的就是真的那一单
-    /// 2. 消费金额到达时更新展示；按 Android 文档，订单结束前没有中间扣费推送。
-    ///
-    /// ⚠️ 只补「还没有 orderNo」的情况：已有值就信任已有值，
-    /// 否则同一单可能被反复改写（Android 那里也踩过 orderNo 被写成 snCode 的坑）。
+    /// 处理 MQTT 推送：
+    /// 1. 仅在本地尚无 `orderNo` 时补齐（已有值不覆写，防止被异常报文覆盖）
+    /// 2. 订单结束推送消费金额时更新展示（使用中无中间扣费推送）
     private func handleMqtt(_ payload: String) {
         guard workScope.isCurrent, let order = activeOrder,
               order.project?.projectId == Session.shared.projectId else { return }
@@ -1229,7 +1187,7 @@ final class ShowerFlow: ObservableObject {
         return nil
     }
 
-    /// 保留 Android 的「预扣 − 已收到消费金额」展示公式；不代表有使用中推送。
+    /// 展示「预扣 − 已收到消费金额」，不代表使用中存在实时扣费推送。
     func remainingText(_ order: ActiveOrder) -> String {
         let pre = order.preDeductMoney ?? 0
         if let consumed = liveConsumed {
@@ -1363,12 +1321,8 @@ final class ShowerFlow: ObservableObject {
             ShowerActivityManager.shared.updateFee(estimatedFeeText(order))
         }
 
-        // 自动关停：对照 Android，**倒计时是持久化的截止时间戳**，
-        // 所以切后台、锁屏都不会把它推迟。
-        //
-        // ⚠️ Android 由前台服务 `ShowerWatchService` 执行关阀，iOS 没那种常驻能力，
-        // 只能在前台（或回到前台那一刻）发现到点并主动关阀——这是系统限制，
-        // 不是实现偷懒。回到前台的对齐见 `reconcileOnResume()`。
+        // 自动关停倒计时基于持久化的截止时间戳，切后台或锁屏不会顺延。
+        // 受 iOS 后台挂起限制，在前台或回到前台（见 `reconcileOnResume()`）时检查到点并触发关阀。
         guard order.channel.usesAppAutoClose, order.autoDisConSec > 0,
               !didFireAutoClose, !controlGate.isBusy, Prefs.isAutoDisconDue(order.snCode) else { return }
         Task {
@@ -1396,13 +1350,8 @@ final class ShowerFlow: ObservableObject {
         }
     }
 
-    /// 回到前台时对齐一次用水状态 —— 对照 Android `MainViewModel.reconcileShowerOnResume`。
-    ///
-    /// 一个进程内的计时器靠不住：系统会把 App 挂起，`Timer` 不走，
-    /// 而**服务端/设备那边时间是照走的**。回到前台必须重新对一次：
-    ///
-    /// - 订单还在 → 把界面的秒数和倒计时拉正
-    /// - 订单没了（在别处被关）→ 收尾退出使用页
+    /// 回到前台时对齐一次用水状态。
+    /// 后台挂起期间进程内 `Timer` 会停走，回到前台需重新核对：仍在用则校准计时，已结束则收尾退出。
     func reconcileOnResume() async {
         if SessionWork.generation == nil {
             await workScope.run(fallback: ()) { await self.reconcileOnResume() }
@@ -1449,9 +1398,7 @@ final class ShowerFlow: ObservableObject {
         }
     }
 
-    /// 复核待对账记录 —— 对照 Android `SettlementReconciler` 的周期对账。
-    ///
-    /// 拉一次账单列表，能匹配上的就把金额补上并弹提示，匹配不上的继续留着。
+    /// 复核待对账记录：拉取账单列表，匹配成功则补齐金额并提示，未匹配则继续保留。
     @discardableResult
     func reconcileSettlements() async -> [SettlementUpdate] {
         if SessionWork.generation == nil {
@@ -1544,13 +1491,8 @@ final class ShowerFlow: ObservableObject {
         Prefs.lastDeviceWithholdMoney = preDeduct
     }
 
-    /// 从首页「使用中的设备」卡片恢复订单 —— 对照 Android `restoreShowerScreen`。
-    ///
-    /// ## 为什么恢复时仍要查询设备
-    ///
-    /// 恢复**不是**纯本地操作：内存里的连接对象早就没了，必须先拿到设备台账，
-    /// 再让通道自己确认（云端查 `queryUsing`、蓝牙读状态帧）。
-    /// 两边都会回「已有订单、是你的」→ 直接沿用，**不会重新开阀、不会重复扣预扣**。
+    /// 从首页「使用中的设备」卡片恢复订单。
+    /// 恢复不是纯本地操作：先查台账再由对应通道向服务端/设备确认订单归属，沿用原单不会重复开阀或预扣。
     func resume(record: ActiveOrderRecord) async {
         if SessionWork.generation == nil {
             await workScope.run(fallback: ()) { await self.resume(record: record) }
@@ -1636,8 +1578,8 @@ final class ShowerFlow: ObservableObject {
         return await locator(sn, timeout)
     }
 
-    /// 通知与 Android 的 doFinish(snCode) 一样，操作目标不依赖当前显示的使用页。
-    /// 返回 false 只表示控制链忙，调用方保留动作，空闲后再处理。
+    /// 处理通知动作（按目标 snCode 操作，不依赖当前是否停在使用页）。
+    /// 返回 false 仅表示控制链忙，调用方保留动作待空闲后重试。
     func handleNotification(_ action: DeviceNotificationAction) async -> Bool {
         if SessionWork.generation == nil {
             return await workScope.run(fallback: true) { await self.handleNotification(action) }
@@ -1733,22 +1675,14 @@ final class ShowerFlow: ObservableObject {
         return true
     }
 
-    // MARK: - 订单监控（对照 Android ShowerWatchService.watch）
+    // MARK: - 订单监控
 
     private var watchTasks: [String: Task<Void, Never>] = [:]
     private var watchTokens: [String: UUID] = [:]
 
-    /// 给每条活跃订单起一个监控任务。
-    ///
-    /// ## 它解决什么问题
-    ///
-    /// 订单可能**不是在这个 App 里结束**的：设备到点自己关了、服务端超时关了、
-    /// 用户在通知栏点了结束、甚至在官方 App 里停了。Android 靠前台服务每 15 秒查一次，
-    /// 查到就收尾并发通知。iOS 没有前台服务，就用前台任务做同一件事 ——
-    /// 少了它，首页那张「使用中的设备」会一直挂着（真机反馈过）。
-    ///
-    /// ⚠️ 只在前台有效：App 被挂起后任务会被系统冻结。这是系统能力边界，
-    /// 回到前台时由 `reconcileOnResume` 补一次。
+    /// 为每条活跃订单启动前台监控任务。
+    /// 用于感知设备自动关停、服务端超时或外部途径结束的订单，及时收尾并通知；
+    /// 后台挂起期间任务会被冻结，回到前台时由 `reconcileOnResume` 补查。
     func startOrderWatch() {
         guard workScope.isCurrent else { return }
         for record in ActiveOrderStore.all() where watchTasks[record.snCode] == nil {
@@ -1774,7 +1708,7 @@ final class ShowerFlow: ObservableObject {
         watchTokens.removeAll()
     }
 
-    /// 单台设备的监控循环 —— 逐条对照 `ShowerWatchService.watch`
+    /// 单台设备的订单轮询监控循环
     private func watch(_ snCode: String, token: UUID) async {
         if SessionWork.generation == nil {
             await workScope.run(fallback: ()) { await self.watch(snCode, token: token) }
@@ -1789,7 +1723,7 @@ final class ShowerFlow: ObservableObject {
             }
         }
         while !Task.isCancelled {
-            // 快关停了就精确等到那一刻，否则 15 秒一轮（Android 同）
+            // 临近自动关停时精确等到那一刻，否则每 15 秒轮询一轮
             let remain = Prefs.autoDisconRemain(snCode)
             let seconds: UInt64 = (remain >= 1 && remain <= 14) ? UInt64(remain) : 15
             try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
@@ -1833,8 +1767,7 @@ final class ShowerFlow: ObservableObject {
         let pending = recordClosedOrder(snCode: snCode, orderNo: record.orderNo, startedAt: startedAt,
             deviceName: deviceName, elapsed: elapsed, project: project)
 
-        // ⚠️ 先清本地状态：首页「使用中的设备」要立刻消失，
-        //    金额晚一点到没关系（Android 也是这个顺序，注释里专门写过）
+        // 先清本地状态让首页卡片立即收起，结算金额随后补上
         markFinished(snCode)
         // ⚠️ 不能 cancel 自己：这个函数就跑在监控任务里，
         // 取消会连带把后面的结算请求一起掐掉
@@ -1847,7 +1780,7 @@ final class ShowerFlow: ObservableObject {
         }
         if let replacingOrderOwner { deviceOwner[snCode] = replacingOrderOwner }
 
-        // 「结算中」先挂上，拿到金额后原地更新（对照 Notifier.showSettling → 更新）
+        // 先发「结算中」通知，查到最终金额后原地更新
         AppNotifications.shared.finished(order: pending, amount: nil, automatic: replacingOrderOwner == nil)
         await settleCloud(pending, project: project, automatic: replacingOrderOwner == nil, showAutoClose: wasDisplayed,
                           deviceStillOccupied: replacingOrderOwner != nil)
@@ -1855,10 +1788,8 @@ final class ShowerFlow: ObservableObject {
 
     // MARK: - 设备占用状态
 
-    /// 每台设备的「订单是不是自己的」。`false` = 他人使用中。
-    ///
-    /// ⚠️ 必须**按 snCode 记**，不能用全局布尔：查询是异步的，
-    /// 全局变量会被后一台设备的响应覆盖（Android v3.0.x 修过这个 bug）。
+    /// 每台设备的占用归属（`false` = 他人使用中）。
+    /// 必须按 snCode 独立记录，避免异步查询结果互相覆盖。
     @Published private(set) var deviceOwner: [String: Bool] = [:]
 
     func isOwnerFor(_ snCode: String) -> Bool {
@@ -1866,12 +1797,9 @@ final class ShowerFlow: ObservableObject {
         return deviceOwner[snCode] ?? true
     }
 
-    /// 查这台设备当前有没有订单、是不是自己的 —— 对照 Android `refreshDeviceStatus`。
-    ///
-    /// 两个作用，缺一不可：
-    /// 1. **他人使用中**：设备详情弹窗据此把按钮置灰（不能拿别人的订单去开阀）
-    /// 2. **使用码启动检测**：用物理键盘使用码开机后，扫描到时这里会发现「已经有订单」，
-    ///    于是把它记进活跃订单 —— 首页立刻出现「使用中的设备」，用户能直接去关阀
+    /// 查询设备当前占用与归属状态：
+    /// 1. 他人使用中时在详情弹窗置灰开阀按钮
+    /// 2. 识别物理键盘使用码开机产生的订单，同步到首页「使用中的设备」便于直接关阀
     func refreshDeviceStatus(_ snCode: String) async {
         if SessionWork.generation == nil {
             await workScope.run(fallback: ()) { await self.refreshDeviceStatus(snCode) }

@@ -79,11 +79,8 @@ final class Session: ObservableObject {
         AppLog.shared.i("登录态已保存：projectId=\(projectId)")
     }
 
-    /// 换绑手机号后同步本地的 telephone。
-    ///
-    /// ⚠️ 必须写：认证参数 `telephone` / `telPhone` 是从这里取的，
-    /// 不更新的话后续所有请求还在用旧号（照搬 Android `PrefsHelper.telephone = newPhone`
-    /// + `NetworkModule.restoreFromPrefs()`）。
+    /// 换绑手机号后同步本地 `telephone`（认证参数 `telephone` / `telPhone` 均取自此处，
+    /// 不更新的话后续请求还会继续带旧号）。
     func updateTelephone(_ newPhone: String) {
         guard !newPhone.isEmpty else { return }
         telephone = newPhone
@@ -104,15 +101,10 @@ final class Session: ObservableObject {
         for k in ["loginCode", "userId", "accountId", "projectId", "telephone", "displayName"] {
             delete(k)
         }
-        // 对照 Android `PrefsHelper.clear`：账号相关偏好要一起清，
-        // 否则换账号会看到上一任的绑定寝室 / 余额 / 上次设备。
-        //
-        // ⚠️ 被挤号时必须 `preserveActiveRecovery = true`：那时水可能还在流，
-        // 订单和开阀时间戳要留着，重登之后才能从首页找到停止入口。
-        // 恢复记录已按原账号归档，当前可见区必须清空。
+        // 同步清理账号相关偏好，防止换号后残留上一任的绑定寝室、余额或上次设备。
+        // 被挤号时恢复记录已按原账号归档，当前可见区统一清空。
         Prefs.clear(preserveActiveRecovery: false)
-        // 使用中/结束通知一起撤掉 —— 退出登录后还挂着「正在使用」会误导人
-        // （对照 Android：logout 里会 cancel 通知）
+        // 撤掉使用中/结束通知，避免退出登录后仍挂着旧状态误导用户
         AppNotifications.shared.clear()
         Task { @MainActor in if !Session.shared.isLoggedIn { WidgetBridge.shared.clear() } }
         if !preserveActiveRecovery {
@@ -160,11 +152,10 @@ final class Session: ObservableObject {
 
     // MARK: - 请求参数
 
-    /// POST 用的 auth 字段（与 Android `NetworkModule.authFields()` 一致）
+    /// 通用认证字段。
     ///
-    /// ⚠️ `telPhone` 必须也带上：绝大多数 GET 只认 `telephone`，
-    /// 但 `/settlement/campus/userInfo` 要的是 `telPhone`，少了它服务端
-    /// 会返回「手机号不能为空」——而且 HTTP 状态码还是 200，只能看 errorMessage。
+    /// 必须同时带 `telPhone`：多数接口认 `telephone`，但 `/settlement/campus/userInfo`
+    /// 偏偏认 `telPhone`，少了它 HTTP 照样 200，只会在 errorMessage 里报「手机号不能为空」。
     var authFields: [String: String] {
         [
             "loginCode": loginCode,

@@ -1,7 +1,7 @@
 import CoreBluetooth
 import SwiftUI
 
-/// 主界面 —— 逐条对照 Android 的 `MainScreen.kt`。
+/// 用水设备主界面。
 ///
 /// 结构（自上而下）：
 /// ```
@@ -34,7 +34,7 @@ struct ShowerDevicesView: View {
     @State private var homeLayout = HomeDeviceLayout()
     @State private var layoutOwner = ""
 
-    /// 寝室筛选条件（ViewModel 的等价物：改完要立刻刷新列表）
+    /// 寝室筛选条件（变更后立即刷新列表）
     @AppStorage("boundRoom") private var boundRoom = ""
     /// 下拉刷新中
     @State private var refreshing = false
@@ -196,14 +196,9 @@ struct ShowerDevicesView: View {
             // ⚠️ 首次进页面才拉账单；之后切回来直接复用容器里的缓存
             await store.loadIfNeeded()
             guard !Task.isCancelled else { return }
-            // ⚠️ 只在**还没有扫到设备**时才启动扫描。
-            // 之前每次切回首页都重新 start()，而 start() 会清空列表，
-            // 于是设备先闪回广播名（KLCXKJ-Water）再变回房间名。
-            // Android 那边是下拉刷新才重新扫描。
-            //
-            // ⚠️ 但**不能**再拿「使用中订单非空」当跳过条件：
-            // 冷启动时只要有活跃订单就永远不扫描，用户点「恢复」时缓存里没有
-            // `CBPeripheral`，蓝牙表根本连不上——真机上表现为「点多少次恢复都失败」。
+            // 避免重复触发清空列表导致设备名短暂闪回广播名（KLCXKJ-Water）。
+            // 不能以「使用中订单非空」作为跳过条件：冷启动若跳过扫描，
+            // 缓存里缺少 `CBPeripheral`，蓝牙水表恢复连接会一直失败。
             // 进入「使用设备」页时主动轮询一次附近蓝牙
             if !scanner.isScanning { scanner.start() }
             for device in scanner.devices {
@@ -483,8 +478,7 @@ struct ShowerDevicesView: View {
         let info = store.deviceInfos[sn]
         let sigColor: Color = d.rssi >= -70 ? colors.success
             : (d.rssi >= -85 ? colors.warning : colors.danger)
-        // ⚠️ 文案照搬 Android `NearbyDevice.signalText`：`"信号强度: $rssi dBm"`
-        // ——就是这一句，不要自己改成「强/中/弱」之类的说法
+        // 保持精确 dBm 展示，避免模糊成「强/中/弱」
         let sigLabel = "信号强度: \(d.rssi) dBm"
 
         return HStack(spacing: 14) {
@@ -595,8 +589,7 @@ struct ShowerDevicesView: View {
     private func resolveDevice(_ sn: String) async {
         defer { resolving.remove(sn) }
         await store.deviceInfo(sn)
-        // 台账拿到之后再问一次「这台有没有订单」——对照 Android `fetchInfo`：
-        // 用使用码在键盘上开机后，这里能发现「已经有订单」，首页就会出现使用中卡片
+        // 台账拿到后再查一次设备占用状态：支持识别键盘使用码开机产生的订单
         guard let info = store.deviceInfos[sn] else { return }
         scanner.register(info: info, advertisedSN: sn)
         if let ledgerSN = info.snCode { await flow.refreshDeviceStatus(ledgerSN) }
@@ -604,7 +597,7 @@ struct ShowerDevicesView: View {
 
     private func openDetail(_ sn: String) {
         deviceDetailTask?.cancel()
-        // Android fetchDeviceInfo：缓存命中立即展示，查询占用不挡住点击反馈。
+        // 缓存命中时立即打开详情，状态查询异步刷新不阻塞点击反馈
         if let info = store.deviceInfos[sn] {
             scanner.register(info: info, advertisedSN: sn)
             detailDevice = info

@@ -20,7 +20,7 @@ enum AutoCloseDeadline {
     }
 }
 
-/// Android 通知 PendingIntent 携带 snCode；iOS 还保存订单身份，拒绝旧通知操作新订单。
+/// 通知携带的目标设备与订单身份，用于拒绝旧通知误操作新订单。
 struct DeviceNotificationTarget: Equatable {
     let accountKey: String
     let snCode: String

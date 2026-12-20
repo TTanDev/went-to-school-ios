@@ -3,13 +3,11 @@ import SwiftUI
 import PhotosUI
 import Vision
 
-/// 二维码内容解析 —— 逐字节对照 Android 的 `QrScanActivity.parseSnCode`。
+/// 设备二维码内容解析。
 ///
-/// 设备上的二维码形如 `KLCXKJ-Water,M,AABBCCDDEEFF`：
-/// 取**最后一个逗号字段**，去掉冒号、转大写，必须是 12 位十六进制。
-///
-/// ⚠️ 不能「随便捞一段 12 位 hex」：二维码里可能还有别的编号，
-/// 捞错了会去开别人房间的表。
+/// 二维码格式形如 `KLCXKJ-Water,M,AABBCCDDEEFF`：
+/// 取最后一个逗号字段，去冒号转大写，严格校验为 12 位十六进制，
+/// 避免从二维码里误捞其他编号开错隔壁水表。
 enum QrCodeParser {
 
     static let devicePrefix = "KLCXKJ-Water"
@@ -30,10 +28,7 @@ enum QrCodeParser {
 }
 
 /// 扫码页。
-///
-/// 配色**故意写死**（纯黑遮罩、白色控件）——它永远压在相机画面上，
-/// 不参与深浅模式，强调色也不跟自定义背景走（万一提取出深色就看不见了）。
-/// 微信/支付宝的扫码页都是这个路子（Android 注释里也是这么说的）。
+/// 配色固定为纯黑遮罩与白色控件，压在相机预览上不随深浅模式或主题色变化，避免辨识度下降。
 struct QrScanView: View {
     let onResult: (String) -> Void
     let onCancel: () -> Void

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 对照 Android data/MacFormat：派生地址仅是查询候选，不代表已确认同一台表。
+/// 设备 MAC / SN 规范化与候选地址派生；派生地址仅作查询候选，不代表已确认同一台表。
 enum DeviceAddress {
     static func normalize(_ value: String) -> String? {
         let hex = value.filter { $0.isLetter || $0.isNumber }.uppercased()

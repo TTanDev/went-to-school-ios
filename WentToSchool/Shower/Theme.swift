@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// 设计系统 —— 逐值对照 Android 的 `ui/theme/Theme.kt`。
+/// 水控模块主题配色。
 ///
-/// ## 液态玻璃风格
-///
-/// 卡片是**半透明**的（浅色 72% 透白、深色 75% 磨砂），配一条极淡描边。
-/// 所以卡片不能给阴影——半透明叠在渐变背景上时阴影会显脏，Android 注释里也写了这点。
+/// 卡片采用半透明底色（浅色 72% 透白、深色 75% 磨砂）配极淡描边；
+/// 不加阴影，避免半透明层叠在渐变背景上显得发脏。
 struct AppColorSet {
     let background: Color
     let card: Color
@@ -58,9 +56,7 @@ struct AppColorSet {
         isDark: true
     )
 
-    /// 选中滑块上的文字色：按强调色**亮度**挑黑或白。
-    ///
-    /// Android 注释里踩过：滑块颜色可能来自自定义背景提取，写死深蓝/白都可能糊成一片。
+    /// 强调色上的前景文字色：按强调色亮度自动选深色或白色，避免自定义背景取色后对比度不足。
     var onAccent: Color {
         let (r, g, b) = accent.rgb
         return ColorContrastPolicy.usesDarkForeground(red: r, green: g, blue: b) ? Color(hex: 0x0F172A) : .white

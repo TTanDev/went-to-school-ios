@@ -2,9 +2,8 @@ import SwiftUI
 
 // MARK: - 弹窗基础设施
 //
-// Android 用的是 Material3 `AlertDialog`：**居中卡片**、28dp 圆角、24dp 内边距、
-// 按钮在右下角。iOS 的 `.alert` 只能放系统样式、`.sheet` 从底部升上来——
-// 两者都和 Android 长得不一样，所以这里手工复刻一个居中卡片。
+// 居中卡片弹窗容器（28pt 圆角、24pt 内边距、右下角操作区），
+// 弥补系统 `.alert` 样式受限与 `.sheet` 底部弹出的交互差异。
 
 /// 遮罩 + 居中容器。点遮罩是否关闭由 `onTapOutside` 决定（null = 不能关）。
 struct DialogScrim<Content: View>: View {
@@ -133,7 +132,7 @@ struct DialogFilledButton: View {
     }
 }
 
-/// 详情行：左标签右值（对照 Android 的 `DetailRow` / `WDetailRow`）
+/// 详情行：左标签右值
 struct DetailRowView: View {
     @Environment(\.appColors) private var colors
     let label: String
@@ -156,7 +155,7 @@ struct DetailRowView: View {
     }
 }
 
-// MARK: - 设备详情弹窗（对照 DeviceDetailDialog.kt）
+// MARK: - 设备详情弹窗
 
 struct HomeFavoriteButton: View {
     @Environment(\.appColors) private var colors
@@ -176,7 +175,7 @@ struct HomeFavoriteButton: View {
     }
 }
 
-// MARK: - 正在开启（对照 MainScreen 的 isStartingShower AlertDialog）
+// MARK: - 正在开启进度弹窗
 
 struct OpeningDialogView: View {
     @Environment(\.appColors) private var colors
@@ -285,7 +284,7 @@ struct ShowerErrorDialogView: View {
     }
 }
 
-// MARK: - 动钱前的二次确认（对照 DeductConfirmDialog）
+// MARK: - 动钱前的二次确认弹窗
 
 struct DeductConfirmDialogView: View {
     @Environment(\.appColors) private var colors

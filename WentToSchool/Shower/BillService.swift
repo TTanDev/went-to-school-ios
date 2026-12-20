@@ -1,13 +1,10 @@
 import Foundation
 
-/// 账单 / 钱包 / 学籍信息 —— 对照 Android 的 `MainViewModel.loadBills/loadWallet/loadAccountInfo`。
+/// 账单、钱包余额与学籍信息查询服务。
 enum BillService {
 
-    /// 拉**最近 3 个月**的账单并合并。
-    ///
-    /// 为什么要 3 个月：账单列表接口一个月一拉，只拉当月的话
-    /// 月初打开 App 会看到空列表（像是「没消费过」），而消费趋势里 7 天视图也会缺数据。
-    /// Android 那边同样拉 3 个月（`for (i in 0..2)`）。
+    /// 拉取最近 3 个月的账单并合并。
+    /// 账单接口按月返回，只拉当月的话月初会空列表，7 天趋势图也会缺数据。
     static func loadHistory() async -> [BillDTO] {
         let generation = SessionWork.generation ?? Session.shared.requestGeneration
         // 结算兜底保留已成功取得的月份，不因其它月份失败丢弃有效订单。
@@ -182,13 +179,9 @@ enum BillService {
         await fetch(WalletData.self, path: "/account/wallet", tag: "wallet")?.data
     }
 
-    /// 钱包接口的一次「探询」结果 —— 挤号心跳专用。
-    ///
-    /// ## 为什么不能用 `loadWallet()`
-    ///
-    /// `loadWallet()` 把失败吞成 `nil`，调用方**分不清**「没数据」和「登录失效」。
-    /// 而挤号检测恰恰只关心后者，所以这里必须把 `success` / `errorCode` / 文案都带出来
-    /// （对照 Android 的 `getWalletSafe`）。
+    /// 钱包接口探询结果（挤号心跳专用）。
+    /// `loadWallet()` 会把失败吞成 `nil`，这里保留 `success` / `errorCode` / 文案，
+    /// 方便区分「无数据」和「会话失效」。
     struct WalletProbe {
         let ok: Bool
         let message: String?
@@ -308,7 +301,7 @@ enum BillService {
         }
 
         if let w = wallet {
-            // Android refreshWallet：money 已是元，accountRealMoney 为厘，不能混用。
+            // money 单位已是元，accountRealMoney 为厘，不要混用
             let v = w.moneyYuan
             Prefs.walletBalance = v.map { String($0) } ?? ""
             AppLog.shared.i("钱包余额：\(v.map { String($0) } ?? "空")")
@@ -318,7 +311,7 @@ enum BillService {
 
 // MARK: - 消费趋势统计
 
-/// 逐条对照 Android 的 `data/SpendingAnalytics.kt`
+/// 消费趋势统计。
 enum SpendingAnalytics {
 
     enum Range: String, CaseIterable {
@@ -414,7 +407,7 @@ enum SpendingAnalytics {
     }
 }
 
-/// 图表坐标策略 —— 对照 Android 的 `TrendDisplayPolicy`
+/// 图表坐标布局策略。
 enum TrendDisplayPolicy {
 
     static func plotX(index: Int, size: Int, width: CGFloat, horizontalInset: CGFloat) -> CGFloat {

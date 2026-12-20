@@ -1,12 +1,7 @@
 import SwiftUI
 
-/// SVG `pathData` → SwiftUI `Path`
-///
-/// Android 的图标是 VectorDrawable，本质就是 SVG path。iOS 没有这个格式，
-/// 但 `pathData` 原样贴进来就能画——前提是把它用到的命令全都实现，
-/// 尤其是 `A`（椭圆弧）：花洒图标的出水弧线就是它，少了那几条线图标会残缺。
-///
-/// 这里只做「解析 + 填充」，不做描边（原图都是 `fillColor` 单色填充）。
+/// SVG `pathData` → SwiftUI `Path`。
+/// 完整实现图标用到的路径命令（含椭圆弧 `A`，用于花洒出水弧线），仅做单色填充不做描边。
 enum SVGPathParser {
 
     static func path(from d: String) -> Path {

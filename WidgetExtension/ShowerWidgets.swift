@@ -500,6 +500,143 @@ struct ShowerMultiWidget: Widget {
     }
 }
 
+// MARK: - 拼多多取件快捷小组件（小号左右分区：左身份码 / 右快递列表）
+
+@available(iOS 17.0, *)
+struct OpenPddParcelIntent: AppIntent {
+    static var title: LocalizedStringResource = "打开拼多多取件"
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "跳转目标") var target: String
+
+    init() { self.target = "id_code" }
+    init(target: String) { self.target = target }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if !LINYU_WIDGET_EXTENSION
+        let urlString = target == "id_code"
+            ? "pinduoduo://com.xunmeng.pinduoduo/mdkd/package?tab=ID_CODE&entry_source=11"
+            : "pinduoduo://com.xunmeng.pinduoduo/mdkd/package"
+        AppLog.shared.i("小组件中转打开拼多多：\(target)")
+        if let url = URL(string: urlString) {
+            let opened = await UIApplication.shared.open(url)
+            if !opened {
+                AppToastCenter.shared.show("未检测到拼多多 App")
+            }
+        }
+        #endif
+        return .result()
+    }
+}
+
+struct PddParcelEntry: TimelineEntry {
+    let date: Date
+}
+
+struct PddParcelProvider: TimelineProvider {
+    func placeholder(in context: Context) -> PddParcelEntry { PddParcelEntry(date: Date()) }
+    func getSnapshot(in context: Context, completion: @escaping (PddParcelEntry) -> Void) {
+        completion(PddParcelEntry(date: Date()))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<PddParcelEntry>) -> Void) {
+        completion(Timeline(entries: [PddParcelEntry(date: Date())], policy: .never))
+    }
+}
+
+@available(iOS 17.0, *)
+private struct PddParcelWidgetView: View {
+    @Environment(\.colorScheme) private var scheme
+
+    private var bgGradient: LinearGradient {
+        if scheme == .dark {
+            return LinearGradient(
+                colors: [Color(red: 0.13, green: 0.12, blue: 0.13), Color(red: 0.09, green: 0.09, blue: 0.10)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+        }
+        return LinearGradient(
+            colors: [Color(red: 1.0, green: 0.97, blue: 0.96), Color.white],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+    }
+
+    private let pddRed = Color(red: 224 / 255, green: 46 / 255, blue: 36 / 255)
+    private let parcelOrange = Color(red: 249 / 255, green: 115 / 255, blue: 22 / 255)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(pddRed)
+                    .frame(width: 7, height: 7)
+                Text("拼多多取件")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 8) {
+                Button(intent: OpenPddParcelIntent(target: "id_code")) {
+                    tile(symbol: "qrcode", title: "身份码", accent: pddRed)
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: OpenPddParcelIntent(target: "packages")) {
+                    tile(symbol: "shippingbox.fill", title: "快递列表", accent: parcelOrange)
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .containerBackground(for: .widget) { bgGradient }
+    }
+
+    private func tile(symbol: String, title: String, accent: Color) -> some View {
+        VStack(spacing: 8) {
+            ZStack {
+                Circle()
+                    .fill(accent.opacity(scheme == .dark ? 0.24 : 0.14))
+                    .frame(width: 38, height: 38)
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(accent)
+            }
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            accent.opacity(scheme == .dark ? 0.14 : 0.08),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(accent.opacity(scheme == .dark ? 0.28 : 0.16), lineWidth: 0.75)
+        )
+    }
+}
+
+@available(iOS 17.0, *)
+struct PddParcelWidget: Widget {
+    let kind = "WtsPddParcel"
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: PddParcelProvider()) { _ in
+            PddParcelWidgetView()
+        }
+        .configurationDisplayName("拼多多取件")
+        .description("左侧一键打开身份码，右侧一键查看快递列表")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+    }
+}
+
 #if LINYU_WIDGET_EXTENSION
 
 // MARK: - 洗澡实时活动（灵动岛 + 锁屏）
@@ -542,6 +679,7 @@ struct ShowerLiveActivityWidget: Widget {
         ElectricityWidget()
         ShowerCompactWidget()
         ShowerMultiWidget()
+        PddParcelWidget()
         ShowerLiveActivityWidget()
     }
 }

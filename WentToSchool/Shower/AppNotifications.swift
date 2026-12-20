@@ -41,7 +41,7 @@ final class AppNotifications: NSObject, ObservableObject, UNUserNotificationCent
         center.setNotificationCategories([category])
     }
 
-    /// 开阀成功后挂一条「使用中」通知（对照 Android `Notifier.notifyInUse`）
+    /// 开阀成功后挂一条「使用中」通知
     func inUse(device: String, snCode: String, orderNo: String, startedAt: Int64) {
         guard Prefs.notifyEnabled else { return }
         let name = device.count > 14 ? "…" + String(device.suffix(13)) : device
@@ -169,7 +169,7 @@ final class AppNotifications: NSObject, ObservableObject, UNUserNotificationCent
         completionHandler(Prefs.notifyEnabled ? [.list] : [])
     }
 
-    /// Android showCloseUnconfirmed/showCloseFailed；不移除使用中通知或停止入口。
+    /// 关阀失败或状态未确认提示；保留「使用中」通知与停止入口
     func closeProblem(device: String, snCode: String, reason: String? = nil) {
         guard Prefs.notifyEnabled else { return }
         let name = device.count > 14 ? "…" + String(device.suffix(13)) : device

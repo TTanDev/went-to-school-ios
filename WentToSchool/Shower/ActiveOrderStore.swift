@@ -1,13 +1,10 @@
 import Foundation
 
-/// 活跃订单的**持久化**记录 —— 对照 Android 的 `model/ActiveOrder.kt`。
+/// 活跃订单的持久化记录。
 ///
-/// ## 字段为什么只有这几个
-///
-/// 保存设备、订单、预扣、控制通道和对应的项目账户。旧记录按设备台账重新校验。
-/// `protocolType` / `randomNumber` / `consumeDate` 那些**蓝牙会话参数故意不放这里**，
-/// 而是另存 `Prefs.bleSessionJson`（Android 也是这么分的）。
-/// 两端的数据摆放位置保持一致，排查问题时才不会各说各话。
+/// 保存设备、订单、预扣、控制通道和项目账户（旧记录按台账重新校验）。
+/// `protocolType` / `randomNumber` / `consumeDate` 等蓝牙会话参数不放这里，
+/// 另存 `Prefs.bleSessionJson`，避免把高频变动的会话态和订单索引揉成一团。
 struct ActiveOrderRecord: Codable, Equatable {
     var snCode: String
     var orderNo: String
@@ -22,15 +19,10 @@ struct ActiveOrderRecord: Codable, Equatable {
     var authOwner: String? = nil
 }
 
-/// 活跃订单仓库 —— 逐条对照 Android 的 `data/ActiveOrderRepository.kt`。
+/// 活跃订单仓库。
 ///
-/// ## 它解决什么问题
-///
-/// 「读出整份列表 → 改 → 写回去」这三步不是原子的。界面、结算任务、启动恢复
-/// 三条路径并发跑时，后写的会整份覆盖先写的 —— 表现就是**订单凭空消失或复活**。
-///
-/// 这里用一把锁把整段串行化，并且只暴露语义化操作（`upsert` / `replace` /
-/// `remove`），让调用方**没有机会**再写出裸的三步。
+/// 界面、结算任务与启动恢复会并发读写，用锁把「读-改-写」串行化，
+/// 只暴露 `upsert` / `replace` / `remove`，防止后写覆盖导致订单凭空消失或复活。
 ///
 /// ⚠️ 这份数据是「有没有正在用水」的唯一事实来源：
 /// - 首页「使用中的设备」卡片

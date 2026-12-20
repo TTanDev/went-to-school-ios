@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 
 /// 缴费一卡通全屏页：
@@ -13,10 +14,15 @@ struct EcardLoginView: View {
     /// 指定进入时落在哪个分页；为 nil 时沿用上次的选择（「查询方式」入口）
     let initialMode: EcardQueryMode?
 
+    private enum Field { case user, password, room }
+
     @State private var user = ""
     @State private var password = ""
     @State private var roomNo = ""
+    @FocusState private var focusedField: Field?
     @State private var busy = false
+    @State private var loginSucceeded = false
+    @State private var stageIndex = 0
     @State private var errorText: String?
     @State private var endpointText: String?
     @State private var showResetWeb = false
@@ -24,44 +30,76 @@ struct EcardLoginView: View {
     @State private var mode: EcardQueryMode = .login
     @State private var now = Date()
 
+    private let stageMessages = [
+        "正在连接缴费一卡通…",
+        "正在验证学号与登录态…",
+        "正在同步宿舍电费信息…"
+    ]
+
     private var coolingDown: Bool {
         (ecard.quotaCooldownUntil ?? .distantPast) > now
     }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Picker("查询方式", selection: $mode) {
-                        Text("登录查询").tag(EcardQueryMode.login)
-                        Text("免登录").tag(EcardQueryMode.publicQuery)
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: mode) { _, newValue in
-                        // 切到「免登录」= 选择免登录方式；
-                        // 切到「登录查询」只有已登录时才切回登录查询，未登录时不动当前查询方式
-                        if newValue == .publicQuery {
-                            ecard.setQueryMode(.publicQuery)
-                        } else if ecard.isLoggedIn {
-                            ecard.setQueryMode(.login)
-                        }
-                        errorText = nil
-                        endpointText = nil
-                    }
-                }
-
-                if mode == .login {
-                    loginSections
+            ZStack {
+                if busy {
+                    JwxtLoginOrbitalView(
+                        statusText: loginSucceeded ? "登录成功" : stageMessages[min(stageIndex, stageMessages.count - 1)],
+                        subtitleText: loginSucceeded ? "即将返回宿舍电费" : "正在为你直连学校缴费一卡通",
+                        succeeded: loginSucceeded,
+                        theme: .ecard,
+                        centerSymbol: "bolt.fill",
+                        centerAccent: Color(red: 245 / 255, green: 158 / 255, blue: 11 / 255)
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 } else {
-                    publicSections
+                    Form {
+                        Section {
+                            Picker("查询方式", selection: $mode) {
+                                Text("登录查询").tag(EcardQueryMode.login)
+                                Text("免登录").tag(EcardQueryMode.publicQuery)
+                            }
+                            .pickerStyle(.segmented)
+                            .onChange(of: mode) { _, newValue in
+                                // 切到「免登录」= 选择免登录方式；
+                                // 切到「登录查询」只有已登录时才切回登录查询，未登录时不动当前查询方式
+                                if newValue == .publicQuery {
+                                    ecard.setQueryMode(.publicQuery)
+                                } else if ecard.isLoggedIn {
+                                    ecard.setQueryMode(.login)
+                                }
+                                errorText = nil
+                                endpointText = nil
+                            }
+                        }
+
+                        if mode == .login {
+                            loginSections
+                        } else {
+                            publicSections
+                        }
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .transition(.opacity)
                 }
             }
-            .navigationTitle("缴费一卡通")
+            .animation(.easeInOut(duration: 0.28), value: busy)
+            .navigationTitle(busy ? "" : "缴费一卡通")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .disabled(busy || ecard.loading)
+                if !busy {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { dismiss() }
+                            .disabled(busy || ecard.loading)
+                    }
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("完成") {
+                            focusedField = nil
+                            dismissKeyboard()
+                        }
+                    }
                 }
             }
             .sheet(isPresented: $showResetWeb) {
@@ -79,6 +117,7 @@ struct EcardLoginView: View {
                 Text("会同时清除本机保存的一卡通账号密码及宿舍电量缓存")
             }
         }
+        .interactiveDismissDisabled(busy)
         .onAppear {
             mode = initialMode ?? ecard.queryMode
             if user.isEmpty {
@@ -108,22 +147,19 @@ struct EcardLoginView: View {
             TextField("学号", text: $user)
                 .keyboardType(.numberPad)
                 .textContentType(.username)
+                .focused($focusedField, equals: .user)
             SecureField("密码", text: $password)
                 .textContentType(.password)
+                .focused($focusedField, equals: .password)
         } header: {
             Text("广西制造工程职业技术学院 · 缴费一卡通")
         } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Spacer()
-                    Button("忘记密码") {
-                        showResetWeb = true
-                    }
-                    .font(.footnote.weight(.medium))
+            HStack {
+                Spacer()
+                Button("忘记密码") {
+                    showResetWeb = true
                 }
-                Text("账号密码加密保存在本机钥匙串，仅用于直连学校一卡通查询宿舍电量。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .font(.footnote.weight(.medium))
             }
             .padding(.top, 2)
         }
@@ -132,6 +168,7 @@ struct EcardLoginView: View {
             TextField("宿舍号（如 1-101，可登录后再填）", text: $roomNo)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .focused($focusedField, equals: .room)
         } header: {
             Text("宿舍信息")
         }
@@ -207,8 +244,6 @@ struct EcardLoginView: View {
             }
         } header: {
             Text("免登录公共查询")
-        } footer: {
-            Text("由同学自建的公开查询端点提供，无需登录一卡通账号。查询端点由 App 自动获取与切换，不展示地址。")
         }
 
         Section {
@@ -272,16 +307,56 @@ struct EcardLoginView: View {
         }
     }
 
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     private func submit() async {
-        busy = true
+        let hadKeyboard = focusedField != nil
+        focusedField = nil
+        dismissKeyboard()
+        if hadKeyboard {
+            try? await Task.sleep(for: .milliseconds(160))
+        }
+
         errorText = nil
-        defer { busy = false }
+        loginSucceeded = false
+        stageIndex = 0
+        withAnimation(.easeInOut(duration: 0.28)) {
+            busy = true
+        }
+        let startedAt = Date()
+
+        let stageTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1000))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { stageIndex = 1 }
+            try? await Task.sleep(for: .milliseconds(1100))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { stageIndex = 2 }
+        }
+
         do {
             try await ecard.login(username: user, password: password, room: roomNo)
             password = ecard.savedPassword
+            let elapsed = Date().timeIntervalSince(startedAt)
+            if elapsed < 3.2 {
+                let remainMs = Int(((3.2 - elapsed) * 1000).rounded())
+                try? await Task.sleep(for: .milliseconds(max(0, remainMs)))
+            }
+            stageTask.cancel()
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                loginSucceeded = true
+            }
+            try? await Task.sleep(for: .milliseconds(560))
             dismiss()
         } catch {
-            errorText = error.localizedDescription
+            stageTask.cancel()
+            withAnimation(.easeInOut(duration: 0.25)) {
+                busy = false
+                loginSucceeded = false
+                errorText = error.localizedDescription
+            }
         }
     }
 }

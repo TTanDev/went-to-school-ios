@@ -1,21 +1,17 @@
 import Foundation
 import CryptoKit
 
-/// 蓝牙水表的**请求签名**。逐行对照 Android 的 `KlcxkjSigner.kt`。
+/// 蓝牙水表请求签名。
 ///
-/// ## 算法
-///
+/// 算法：
 /// ```
 /// 内层 = MD5( raw + "&key=" + sessionKey )
 /// 签名 = MD5( 内层 + "&key=sign-kailu-855c74a88b8b494187c99b08b8c9a744" )
 /// ```
 ///
-/// - `raw` 是按 key 升序拼好的键值串（见 `BleSign.raw`）
-/// - `sessionKey` 就是服务端下发的 `loginCode`
-/// - 外层那串是**固定常量**（自带 `&key=` 前缀，不是笔误）
-///
-/// ⚠️ 这是嵌套 MD5，且 `&key=` 出现两次。Android 端逆向时穷举 18 万种拼接组合
-/// 都没算出来，最后靠社区从 native 里挖出结构。所以**不要"简化"它**。
+/// - `raw`：按 key 升序拼好的键值串（见 `BleSign.raw`）
+/// - `sessionKey`：服务端下发的 `loginCode`
+/// - 外层常量自带 `&key=` 前缀，不是手滑多写了——两层嵌套 MD5 少一个字符服务端都翻脸，别想着“简化”它。
 enum Signer {
 
     /// 外层固定密钥（含 `&key=` 前缀）
@@ -41,9 +37,7 @@ enum Signer {
     }
 }
 
-/// 蓝牙通道的**签名构造**。对照 Android 的 `BleSignBuilder.kt`。
-///
-/// ## 各接口的签名字段**不一样**（协议规定，写错就是签名无效）
+/// 蓝牙通道各接口的签名字段构造（写错或漏字段即报签名无效）。
 ///
 /// | 接口 | 参与签名的字段 |
 /// |---|---|
@@ -88,8 +82,7 @@ enum BleSign {
 
     /// 上传消费数据（结算）
     ///
-    /// ⚠️ `xfData` 参与签名和上传字段都必须是**小写**。
-    /// Android 端踩过：签名用小写、上传用大写 → 服务端重算对不上 → 170。
+    /// `xfData` 参与签名和表单上传必须统一小写——一边小写一边大写，服务端重算直接回敬一个 170。
     static func signUpload(
         loginCode: String,
         telephone: String,

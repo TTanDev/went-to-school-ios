@@ -23,14 +23,13 @@ enum ApiError: LocalizedError {
     }
 }
 
-/// HTTP 客户端。对照 Android 的 `NetworkModule` + Retrofit 接口。
+/// 水控服务端 HTTP 客户端。
 ///
-/// ## 三处容易写错的约定
-///
-/// 1. **POST 全是 form-urlencoded**（除了手动代扣那个接口，本项目不用）
-/// 2. **GET 要把 auth 拼进 query**，而且 `telPhone` 也要带
-/// 3. **所有请求都要带 `Config-Project` / `Config-Keys` 头** ——
-///    Android 端缺了这两个头时，蓝牙结算（upload）直接报 226「加密校验失败」
+/// 三个硬约定：
+/// 1. POST 默认 form-urlencoded
+/// 2. GET 需把 auth 拼进 query，且携带 `telPhone`
+/// 3. 所有请求必带 `Config-Project` / `Config-Keys` 头——少了它俩，蓝牙结算（upload）
+///    啥也不说直接甩个 226「加密校验失败」，排查起来能怀疑人生
 struct ApiClient {
 
     static let baseURL = "https://v3-api.china-qzxy.cn"
@@ -154,8 +153,7 @@ struct ApiClient {
             } else {
                 AppLog.shared.i(summary)
             }
-            // 对照 Android：Retrofit 遇到 401/403 抛 HttpException，上层据此判挤号。
-            // 这里不抛的话，挤号只能靠业务文案识别，漏判率更高。
+            // 401/403 明确抛 unauthorized，让上层可靠判定挤号，不只依赖业务文案
             if code == 401 || code == 403 {
                 throw ApiError.unauthorized(status: code)
             }
@@ -291,7 +289,7 @@ struct ApiClient {
         return resp
     }
 
-    /// 只解外壳、**不因 `success == false` 抛错** —— 对照 Android 的 `SafeApi.parse`。
+    /// 只解外壳、不因 `success == false` 抛错。
     ///
     /// ## 为什么必须有这个
     ///

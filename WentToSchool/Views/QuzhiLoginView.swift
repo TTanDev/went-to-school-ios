@@ -1,8 +1,11 @@
 import SwiftUI
+import UIKit
 
 /// 趣智校园账号登录抽屉（原生 SwiftUI Form，支持验证码登录与密码登录）
 struct QuzhiLoginView: View {
     @Environment(\.dismiss) private var dismiss
+
+    private enum Field { case phone, smsCode, password }
 
     @State private var phone = ""
     @State private var password = ""
@@ -11,12 +14,21 @@ struct QuzhiLoginView: View {
     @State private var rememberPassword = false
     @State private var savedCredential: SavedCredential.Record?
     @State private var loadedCredential = false
+    @FocusState private var focusedField: Field?
     @State private var busy = false
+    @State private var loginSucceeded = false
+    @State private var stageIndex = 0
     @State private var errorText: String?
     @State private var countdown = 0
     @State private var sendingCode = false
     @State private var countdownTask: Task<Void, Never>?
     @State private var smsTask: Task<Void, Never>?
+
+    private let stageMessages = [
+        "正在连接趣智校园…",
+        "正在验证账号并拉取钱包…",
+        "正在同步近期消费记录…"
+    ]
 
     private var canSubmit: Bool {
         guard phone.count == 11 else { return false }
@@ -29,81 +41,115 @@ struct QuzhiLoginView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Picker("登录方式", selection: $isSmsMode) {
-                        Text("验证码登录").tag(true)
-                        Text("密码登录").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .disabled(busy)
-                    .onChange(of: isSmsMode) { _, newValue in
-                        errorText = nil
-                        password = newValue ? "" : passwordForPhone
-                        smsCode = ""
-                    }
-                }
-
-                Section {
-                    TextField("手机号", text: Binding(get: { phone }, set: updatePhone))
-                        .keyboardType(.numberPad)
-                        .textContentType(isSmsMode ? .telephoneNumber : .username)
-
-                    if isSmsMode {
-                        HStack {
-                            TextField("验证码", text: $smsCode)
-                                .keyboardType(.numberPad)
-                                .textContentType(.oneTimeCode)
-                            Button {
-                                sendCode()
-                            } label: {
-                                Text(countdown > 0 ? "\(countdown)s" : (sendingCode ? "发送中…" : "发送验证码"))
-                                    .font(.subheadline.weight(.medium))
+            ZStack {
+                if busy {
+                    JwxtLoginOrbitalView(
+                        statusText: loginSucceeded ? "登录成功" : stageMessages[min(stageIndex, stageMessages.count - 1)],
+                        subtitleText: loginSucceeded ? "即将返回" : "正在为你同步校园用水账户",
+                        succeeded: loginSucceeded,
+                        theme: .quzhi,
+                        centerSymbol: "drop.fill",
+                        centerAccent: Color(red: 22 / 255, green: 138 / 255, blue: 244 / 255)
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else {
+                    Form {
+                        Section {
+                            Picker("登录方式", selection: $isSmsMode) {
+                                Text("验证码登录").tag(true)
+                                Text("密码登录").tag(false)
                             }
-                            .disabled(!canSend)
-                        }
-                    } else {
-                        SecureField("密码", text: $password)
-                            .textContentType(.password)
-                        Toggle("记住密码", isOn: Binding(get: { rememberPassword }, set: setRememberPassword))
+                            .pickerStyle(.segmented)
                             .disabled(busy)
-                    }
-                } footer: {
-                    Text(isSmsMode
-                         ? "未注册的手机号将自动创建趣智校园账号"
-                         : "未设置密码请切换至手机号验证码登录；凭证保存在本机钥匙串")
-                }
+                            .onChange(of: isSmsMode) { _, newValue in
+                                errorText = nil
+                                password = newValue ? "" : passwordForPhone
+                                smsCode = ""
+                            }
+                        }
 
-                if let errorText {
-                    Section {
-                        Text(errorText)
-                            .foregroundStyle(.red)
-                            .font(.footnote)
-                    }
-                }
+                        Section {
+                            TextField("手机号", text: Binding(get: { phone }, set: updatePhone))
+                                .keyboardType(.numberPad)
+                                .textContentType(isSmsMode ? .telephoneNumber : .username)
+                                .focused($focusedField, equals: .phone)
 
-                Section {
-                    Button {
-                        submit()
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if busy { ProgressView().padding(.trailing, 6) }
-                            Text(busy ? "登录中…" : "登录")
-                            Spacer()
+                            if isSmsMode {
+                                HStack {
+                                    TextField("验证码", text: $smsCode)
+                                        .keyboardType(.numberPad)
+                                        .textContentType(.oneTimeCode)
+                                        .focused($focusedField, equals: .smsCode)
+                                    Button {
+                                        sendCode()
+                                    } label: {
+                                        Text(countdown > 0 ? "\(countdown)s" : (sendingCode ? "发送中…" : "发送验证码"))
+                                            .font(.subheadline.weight(.medium))
+                                    }
+                                    .disabled(!canSend)
+                                }
+                            } else {
+                                SecureField("密码", text: $password)
+                                    .textContentType(.password)
+                                    .focused($focusedField, equals: .password)
+                                    .submitLabel(.done)
+                                    .onSubmit {
+                                        focusedField = nil
+                                        if canSubmit { submit() }
+                                    }
+                                Toggle("记住密码", isOn: Binding(get: { rememberPassword }, set: setRememberPassword))
+                                    .disabled(busy)
+                            }
+                        } footer: {
+                            Text(isSmsMode
+                                 ? "未注册的手机号将自动创建趣智校园账号"
+                                 : "未设置密码请切换至手机号验证码登录")
+                        }
+
+                        if let errorText {
+                            Section {
+                                Text(errorText)
+                                    .foregroundStyle(.red)
+                                    .font(.footnote)
+                            }
+                        }
+
+                        Section {
+                            Button {
+                                submit()
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    Text("登录")
+                                    Spacer()
+                                }
+                            }
+                            .disabled(busy || !canSubmit)
                         }
                     }
-                    .disabled(busy || !canSubmit)
+                    .scrollDismissesKeyboard(.interactively)
+                    .transition(.opacity)
                 }
             }
-            .navigationTitle("登录趣智校园")
+            .animation(.easeInOut(duration: 0.28), value: busy)
+            .navigationTitle(busy ? "" : "登录趣智校园")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                if !busy {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { dismiss() }
+                    }
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("完成") {
+                            focusedField = nil
+                            dismissKeyboard()
+                        }
+                    }
                 }
             }
         }
+        .interactiveDismissDisabled(busy)
         .onAppear {
             guard !loadedCredential else { return }
             loadedCredential = true
@@ -194,17 +240,42 @@ struct QuzhiLoginView: View {
         }
     }
 
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     private func submit() {
         guard !busy else { return }
-        busy = true
-        errorText = nil
         let submittedPhone = phone
         let submittedPassword = password
         let submittedCode = smsCode
         let submittedSmsMode = isSmsMode
         let shouldRemember = !submittedSmsMode && rememberPassword
-        Task {
-            defer { busy = false }
+        let hadKeyboard = focusedField != nil
+        focusedField = nil
+        dismissKeyboard()
+
+        Task { @MainActor in
+            if hadKeyboard {
+                try? await Task.sleep(for: .milliseconds(160))
+            }
+            errorText = nil
+            loginSucceeded = false
+            stageIndex = 0
+            withAnimation(.easeInOut(duration: 0.28)) {
+                busy = true
+            }
+            let startedAt = Date()
+
+            let stageTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1000))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.25)) { stageIndex = 1 }
+                try? await Task.sleep(for: .milliseconds(1100))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.25)) { stageIndex = 2 }
+            }
+
             do {
                 let data = submittedSmsMode
                     ? try await AuthService.smsLogin(phone: submittedPhone, smsCode: submittedCode)
@@ -219,10 +290,26 @@ struct QuzhiLoginView: View {
                 }
                 AuthService.persist(data, phone: submittedPhone)
                 AppLog.shared.i("趣智校园登录成功")
+
+                let elapsed = Date().timeIntervalSince(startedAt)
+                if elapsed < 3.2 {
+                    let remainMs = Int(((3.2 - elapsed) * 1000).rounded())
+                    try? await Task.sleep(for: .milliseconds(max(0, remainMs)))
+                }
+                stageTask.cancel()
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                    loginSucceeded = true
+                }
+                try? await Task.sleep(for: .milliseconds(560))
                 dismiss()
             } catch {
+                stageTask.cancel()
                 if submittedSmsMode { smsCode = "" } else { password = "" }
-                errorText = LoginFeedback.message(error)
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    busy = false
+                    loginSucceeded = false
+                    errorText = LoginFeedback.message(error)
+                }
                 AppLog.shared.e("趣智校园登录失败：\(errorText ?? "")")
             }
         }

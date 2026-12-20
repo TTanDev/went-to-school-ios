@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 一个 Android VectorDrawable 图标（只支持 fill + group 的 scale/translate，够用即可）
+/// 矢量图标描述（支持 fill 与 group 的 scale/translate）
 struct VectorIcon {
     /// 父 group 的缩放
     var scale: CGFloat = 1
@@ -22,7 +22,7 @@ struct VectorIcon {
     }
 }
 
-/// 用 Canvas 把 VectorIcon 画出来，颜色由调用方定（Android 那边是 `tint`）
+/// 用 Canvas 绘制 VectorIcon，着色由调用方指定
 struct VectorIconView: View {
     let icon: VectorIcon
     var size: CGFloat
@@ -88,11 +88,8 @@ enum DeviceIcons {
         ]
     )
 
-    /// emoji → 图标。没有对应图标时返回 nil，调用方回退去画 emoji。
-    ///
-    /// 数据层仍然是 emoji（`DeviceInfo.typeEmoji` 会进持久化和小组件快照），
-    /// 这里只做「渲染时映射」——和 Android 的 `deviceIconRes` 完全一致，
-    /// 老数据不需要迁移。
+    /// emoji → 矢量图标映射；无对应图标时返回 nil，调用方回退绘制 emoji。
+    /// 数据层仍保留 emoji 字符串，渲染时按需映射，老数据零迁移。
     static func icon(for emoji: String) -> VectorIcon? {
         switch emoji {
         case "🚿": return shower

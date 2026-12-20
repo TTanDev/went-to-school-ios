@@ -3,18 +3,15 @@ import CoreBluetooth
 import Combine
 
 
-/// 蓝牙水表会话：连接、服务发现、分片收发、以及五条业务命令。
+/// 蓝牙水表会话：连接、服务发现、分片收发及业务命令封装。
 ///
-/// 逐条对照 Android 的 `ble/BleController.kt`。
-///
-/// ## 三个必须遵守的时序
-///
-/// 1. **连上不代表可用**：要等 `didDiscoverServices` + `didUpdateNotificationStateFor`
-///    全部完成后才能写命令，否则写出去了设备也不会理。
-/// 2. **分片必须逐片等回执**：BLE 单次写入上限 MTU-3（默认 20 字节），
-///    一帧 HEX 文本动辄上百字节；连续写不等回执，设备会丢片。
-/// 3. **发命令前先清残留帧**：设备会主动推上一笔未结算的 `0x22`+`0x85`，
-///    不清掉就会把旧帧当作本次应答（Android 端踩过，导致账单串单）。
+/// 三个必须遵守的时序：
+/// 1. 连上不代表可用：等 `didDiscoverServices` 与 `didUpdateNotificationStateFor`
+///    全部就绪后再写命令，否则水表直接当没看见。
+/// 2. 分片逐片等回执：BLE 单次写入受 MTU-3 限制（默认 20B），一帧 HEX 动辄上百字节，
+///    连着往里灌不等回执必丢片。
+/// 3. 发命令前先清旧帧残留：水表爱主动推上一笔未结算的 `0x22`+`0x85`，
+///    不先扫干净就会把旧帧当本次应答，轻则解析炸裂，重则账单串单。
 @MainActor
 final class BleSession: NSObject, ObservableObject {
 
@@ -501,7 +498,7 @@ extension BleSession: CBPeripheralDelegate {
                 self.connectContinuation = nil
                 return
             }
-            // Android 从 FF00 中取 FF01/FF02，不使用其他服务的同名特征。
+            // 只从 FF00 服务取 FF01/FF02，忽略其他服务的同名特征
             let services = (peripheral.services ?? []).filter { $0.uuid == Self.serviceUUID }
             self.gattLines.append("发现 \(services.count) 个服务")
             guard !services.isEmpty else {

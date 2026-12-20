@@ -1,14 +1,9 @@
 import Foundation
 
-/// 一条「金额还没落定」的待对账记录 —— 对照 Android 的 `data/PendingSettlement.kt`。
+/// 一条金额尚未落定的待对账记录。
 ///
-/// ## 什么时候会登记
-///
-/// 结算查询返回「不知道」（`nil`），或者「接口说 0、但账单列表里从没出现过这一单」
-/// （这是**推断**出来的零消费，不是直接证据）。这两种情况都不能就这么算了：
-/// 服务端稍后可能把金额补上，而用户已经关了水、界面也退了。
-///
-/// 所以登记一条，等下次拿到账单列表时复核：复核到就补金额，复核不到就维持原判。
+/// 当结算查询返回未知（`nil`），或仅推断为零消费而账单列表尚无记录时登记；
+/// 后续拉到账单列表时自动复核补齐金额，核不到则维持原判。
 struct PendingSettlement: Codable, Equatable {
     var snCode: String
     var orderNo: String
@@ -50,7 +45,7 @@ struct SettlementReconciliation: Equatable {
     var remaining: [PendingSettlement] = []
 }
 
-/// 待对账记录的读写 —— 对照 Android `PrefsHelper.getPendingSettlements` 等四个方法
+/// 待对账记录的持久化读写。
 enum PendingSettlementStore {
 
     private static let key = "pendingSettlements"
@@ -87,15 +82,14 @@ enum PendingSettlementStore {
     }
 }
 
-/// 拿账单列表复核待对账记录 —— 逐条对照 Android 的 `SettlementReconciler`。
+/// 用账单列表复核待对账记录。
 ///
-/// ## 两条匹配规则，按可信度排序
+/// 两条匹配规则（按可信度排序）：
+/// 1. `orderNo` 精确命中（优先）
+/// 2. 设备名 + 时间窗（`orderNo` 为空时兜底，如部分蓝牙表）
 ///
-/// 1. **orderNo 精确命中**：唯一可靠，优先用
-/// 2. **设备名 + 时间窗**：orderNo 为空时才退到这里（蓝牙那几所学校会给空 orderNo）
-///
-/// 时间窗以「开阀时刻」为基准，前后各留 3 分钟。账单里的时间是**下单那一刻**，
-/// 比本地 startedAt（开阀确认成功）早 1~2 秒，所以窗口必须往前放宽。
+/// 时间窗以开阀时刻为基准前后各留 3 分钟：服务端下单时间通常比本地开阀确认早 1~2 秒，
+/// 窗口必须往前放宽。
 enum SettlementReconciler {
 
     /// 超过 7 天的记录直接丢弃：订单早就结算完了，再对账只是白白多发一条通知

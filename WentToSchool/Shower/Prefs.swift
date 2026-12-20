@@ -1,10 +1,8 @@
 import Foundation
 
-/// 本地偏好 —— 对照 Android 的 `PrefsHelper`（只放**非敏感**数据）。
+/// 本地非敏感偏好存储（UserDefaults）。
 ///
-/// ⚠️ 凭证（loginCode / 手机号）一律走 `Session` 的 Keychain，不进这里。
-/// Android 那边用 EncryptedSharedPreferences；iOS 的等价物是 Keychain，
-/// 而 UserDefaults 是**明文**的，混用等于把钥匙挂在门上。
+/// 登录凭证（loginCode / 手机号）一律走 `Session` 的 Keychain，绝不落明文 UserDefaults。
 enum Prefs {
     private static var d: UserDefaults { .standard }
 
@@ -164,10 +162,8 @@ enum Prefs {
         set { d.set(newValue, forKey: "lastConsumeYuan") }
     }
 
-    /// 某台设备的「上次消费」，0 表示还没有记录。
-    ///
-    /// ⚠️ 必须**按 snCode 分开存**：全局一个值时，换设备后卡片会顶着新设备的名字
-    /// 显示上一台的金额（Android v3.1.0 修的就是这个）。
+    /// 某台设备的上次消费金额，0 表示暂无记录。
+    /// 按 snCode 独立存储，避免切换设备后把上一台的消费金额套到新设备上。
     static func lastConsumeFor(_ snCode: String) -> Double {
         guard !snCode.isEmpty else { return 0 }
         return d.double(forKey: "consume_\(snCode)")
@@ -185,9 +181,7 @@ enum Prefs {
     }
 
     // MARK: - 每台设备的计时 / 自动关停
-    //
-    // 对照 Android `PrefsHelper.getStartedAt / setAutoDisconRemain`。
-    // ⚠️ 必须**落盘**：App 被杀/切后台后重新打开，计时和倒计时都要接着走。
+    // 落盘保存，确保 App 被杀或切后台重开后计时与倒计时仍能续上。
 
     static func startedAt(_ snCode: String) -> Int64 {
         guard !snCode.isEmpty else { return 0 }
@@ -229,35 +223,25 @@ enum Prefs {
 
     // MARK: - 蓝牙会话
 
-    /// 蓝牙会话（JSON 字符串）。
-    ///
-    /// ⚠️ 和 Android 一样**单独落盘**：结算/补结算要靠会话里的 protocolType / randomNumber，
-    /// 而它们只在开阀那一刻从设备读得到；App 被杀重开后只能从这里回读。
+    /// 蓝牙会话（JSON 字符串），单独落盘。
+    /// 结算与补结算依赖开阀时从设备读出的 protocolType / randomNumber，进程重启后需从这里回读。
     static var bleSessionJson: String {
         get { d.string(forKey: "bleSessionJson") ?? "" }
         set { d.set(newValue, forKey: "bleSessionJson") }
     }
 
     // MARK: - 通知按钮触发的待处理动作
-    //
-    // iOS 的通知按钮回调**不能**直接发关阀请求：后台既连不上蓝牙也不保证网络。
-    // 所以保存目标动作，回到前台由界面执行（对照 Android 通知 PendingIntent 的落点）。
+    // 后台通知回调无法直接操作蓝牙或保证网络，因此记录目标动作，回到前台由界面执行。
 
     // 动作改由 AppNotifications 持有带设备/订单身份的队列；不再保存无目标的布尔标记。
 
     // MARK: - 退出登录清理
 
-    /// 清掉**账号相关**的本地数据 —— 逐条对照 Android 的 `PrefsHelper.clear`。
+    /// 清理账号相关的本地偏好。
     ///
-    /// ## 为什么不能简单粗暴清空
-    ///
-    /// - **手填的初始余额要留着**：它跟人动手填过的事实有关，换号后重填很恼人
-    ///   （Android 也是先备份、清完再写回）。
-    /// - **被挤号时要保留订单恢复所需的键**（`activeOrders` / `lastDevice*` /
-    ///   `startedAt_*` / `autoDiscon_*`）：水还在流，重登之后得能找到停止入口。
-    ///   正常退出登录时这些必须清，否则换账号会看到上一任的设备在「使用中」。
-    ///
-    /// ⚠️ 这里的 key 列表与 Android 一一对应，加字段时两边要一起改。
+    /// - 保留手填的初始余额（先备份再写回），避免换号后重复填写
+    /// - 被挤号时可保留订单恢复所需键（`activeOrders` / `lastDevice*` / `startedAt_*` / `autoDiscon_*`），
+    ///   确保重登后仍能停止正在出水的设备；正常退出时一并清空。
     static func clear(preserveActiveRecovery: Bool = false) {
         let keepBalance = manualBalance
         let keepBalanceTime = manualBalanceTime
@@ -298,19 +282,14 @@ enum Prefs {
     }
 }
 
-/// 账户余额 —— 逐条对照 Android 的 `data/BalanceEstimator.kt`。
+/// 账户余额估算与来源选择。
 ///
-/// **三个来源，按优先级取第一个拿得到的：**
+/// 按优先级取首个可用来源：
+/// 1. 一卡通（`GET /settlement/campus/userInfo`，校园卡免密支付学校）
+/// 2. 趣智校园钱包（`GET /account/wallet`）
+/// 3. 本地估算（前两者都不可用时的兜底）
 ///
-/// | 优先级 | 来源 | 接口 | 什么学校有 |
-/// |---|---|---|---|
-/// | 1 | 一卡通 | `GET /settlement/campus/userInfo` | 接了校园卡免密支付 |
-/// | 2 | 趣智校园钱包 | `GET /account/wallet` | 几乎所有学校都有 |
-/// | 3 | 本地估算 | — | 前两者都拿不到时的兜底 |
-///
-/// ⚠️ 一卡通**优先**是为了不动已有学校的行为；钱包只在一卡通拿不到时补位。
-/// 界面上的标题也要跟着来源变（「一卡通余额」/「趣智校园余额」/「余额」），
-/// 全写成「余额」的话，显示钱包余额的学校会以为在说一卡通，对不上账。
+/// 界面标题需跟随来源变化，避免钱包余额被误认为一卡通余额。
 enum BalanceEstimator {
 
     static var campusYuan: Double? {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 云端（4G）通道 —— 对照 Android 的 `data/ShowerController.kt`。
+/// 云端（4G）水控通道。
 ///
 /// ## 两条通道的差别
 ///
@@ -31,7 +31,7 @@ enum CloudShower {
         case failed(String)
     }
 
-    /// 开阀。`budgetMs` 是轮询确认的总预算（Android 也是 6 秒）。
+    /// 开阀。`budgetMs` 为轮询确认的总预算（默认 6 秒）。
     static func open(snCode: String, budgetMs: Int = 6_000, allowNewOrder: Bool = true,
                      expectedOrderNo: String? = nil, project: ProjectAuthContext? = nil) async -> OpenOutcome {
         let generation = SessionWork.generation ?? Session.shared.requestGeneration
@@ -238,9 +238,7 @@ enum CloudShower {
 
     // MARK: - 结算
 
-    // 结算逻辑已抽到 `SettlementEngine`（对照 Android 的 `data/SettlementEngine.kt`）：
-    // 三态探询 + 零确认 + 账单列表回退 + 待对账登记全在那里。
-    // 这里不再重复实现一份，否则两边判据一改就会不一致。
+    // 结算逻辑（三态探询、零确认、账单回退与待对账登记）统一收口在 `SettlementEngine` 中。
 
     // MARK: - 单接口封装
 

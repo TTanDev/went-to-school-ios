@@ -1,30 +1,21 @@
 import Foundation
 import Network
 
-/// 极简 MQTT 3.1.1 客户端（QoS 0 / clean session）——
-/// 逐条对照 Android 的 `utils/MqttManager.kt`。
+/// 极简 MQTT 3.1.1 客户端（QoS 0 / clean session）。
 ///
-/// ## 为什么手写而不是引第三方库
+/// 仅需 CONNECT → SUBSCRIBE 三个 topic → 收 PUBLISH → 定时 PINGREQ，
+/// 手写比引第三方库更轻量可控。
 ///
-/// 项目本身零依赖（XcodeGen + 纯 SDK）。而这里要的能力只有四件事：
-/// CONNECT → SUBSCRIBE 三个 topic → 收 PUBLISH → 定时 PINGREQ。
-/// 用不着 topic 通配、遗嘱、TLS、QoS1/2 那一整套。手写 300 行比引一个
-/// 上百万字节的库更容易审，也不会被某个库的最低 iOS 版本卡住。
-///
-/// ## 它在链路里的位置
-///
-/// 订单事件的辅助通道，正确性由 HTTP 查询和结算复核保证。
-/// Android《开发者指南》明确：消费数据在订单结束时推送，使用中没有实时扣费。
-/// 连接失败不能被当成开阀失败，也不能把接收金额的代码描述为实时计费能力。
-///
-/// ⚠️ 服务端是**明文 TCP**（`tcp://47.107.37.60:1883`），和 Android 一致。
+/// 仅作为订单事件的辅助通道，正确性由 HTTP 查询和结算复核兜底：
+/// 消费数据仅在订单结束时推送（使用中无实时扣费），连接失败绝不阻断开阀。
+/// 服务端为明文 TCP（`tcp://47.107.37.60:1883`）。
 @MainActor
 final class MqttClient: ObservableObject {
 
-    /// 服务端地址 —— 与 Android `MqttManager.serverUri` 完全一致
+    /// MQTT Broker 地址
     static let host = "47.107.37.60"
     static let port: UInt16 = 1883
-    /// keepAlive 10 秒（Android 也是 10）；发 PINGREQ 的间隔取其一半
+    /// keepAlive 10 秒，PINGREQ 间隔取其一半
     static let keepAliveSeconds: UInt16 = 10
     static let connectTimeout: TimeInterval = 5
 
@@ -84,7 +75,7 @@ final class MqttClient: ObservableObject {
             }
             conn.start(queue: .global(qos: .utility))
 
-            // 连接超时（Android 也是 5 秒）
+            // 连接超时保护（5 秒）
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(Self.connectTimeout * 1_000_000_000))
                 await MainActor.run {
@@ -101,7 +92,7 @@ final class MqttClient: ObservableObject {
             return false
         }
 
-        // 订阅三个 topic —— 与 Android 一字不差
+        // 订阅费率下发、关单通知与数据上传三个 topic
         subscribe(["app_downRate_\(phone)", "app_shutdownOrder_\(phone)", "app_uploadData_\(phone)"])
         connected = true
         startPing()
@@ -268,7 +259,7 @@ final class MqttClient: ObservableObject {
     // MARK: - 报文编码
 
     private static func makeClientId() -> String {
-        // Android 用 MqttClient.generateClientId()，这里等价地生成一个随机 id
+        // 生成随机 clientId
         "linyu-ios-" + String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12))
     }
 

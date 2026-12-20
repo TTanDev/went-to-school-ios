@@ -1,6 +1,6 @@
 import Foundation
 
-/// 与 Android BleShowerController 保持相同的请求值；签名和发送字段使用同一大小写约定。
+/// 蓝牙接口请求字段拼装，确保签名与实际提交保持同一大小写约定。
 enum BleRequestFields {
     static func rate(device: DeviceInfo, deviceId: String, mac: String, macType: String,
                      state: DeviceState, xfModel: String, signature: String) -> [String: String] {

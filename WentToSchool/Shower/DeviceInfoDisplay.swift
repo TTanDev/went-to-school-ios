@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// 设备模型的**显示与筛选**逻辑 —— 逐条对照 Android 的 `model/DeviceModels.kt`。
+/// 设备模型的展示与筛选逻辑。
 ///
-/// 这些不是"格式化工具"，而是踩过坑的判据，注释里的历史不能丢：
-/// - `isDrinkingWater` 必须是**正向判据**（只认饮水机独有词）
-/// - `roomKey` 必须从**原始设备名**取，不能从 `displayName` 取
-/// - `roomKey` 必须**幂等**
+/// 三条不能破坏的约束：
+/// - `isDrinkingWater` 仅做正向判据（只认饮水机独有词）
+/// - `roomKey` 必须从原始设备名提取，不能从 `displayName` 提取
+/// - `roomKey` 必须保持幂等
 extension DeviceInfo {
 
     // MARK: 展示名
@@ -41,7 +41,7 @@ extension DeviceInfo {
 
     // MARK: 类型判定
 
-    /// 同 Android：小类名称明确时优先，未知温度保留未确认状态。
+    /// 优先按小类名称判断水温，无法识别时保留 `nil`（未确认状态）
     var waterTemperature: String? {
         func classify(_ text: String) -> String? {
             if text.contains("温水") { return "温水" }

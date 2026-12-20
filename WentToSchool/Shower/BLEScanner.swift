@@ -4,10 +4,8 @@ import Combine
 
 /// 一台被扫描到的 BLE 设备。
 ///
-/// ## 关于设备识别（2026-10-22 真机实测结论）
-///
-/// iOS 确实不暴露 `CBPeripheral` 的 MAC 地址，但这个型号的水表把 MAC
-/// **直接放进了广播的 manufacturerData**，格式是：
+/// iOS 不暴露 `CBPeripheral` 的 MAC 地址，但这批水表把 MAC 直接塞进了广播的
+/// `manufacturerData`：
 ///
 /// ```
 /// 00 00 | C4 7F 0E DD 2E 9C
@@ -15,10 +13,7 @@ import Combine
 /// CompanyID        MAC（6 字节）
 /// ```
 ///
-/// 去掉冒号就是 `snCode`（`C47F0EDD2E9C`），和 Android 端用的完全一致。
-/// 实测交叉验证：`C47F0EDCBCC7` 与 2026-09-30 Android 日志里的 snCode 相同。
-///
-/// 另外这几台的广播 Service UUID 都是 `FEE7`，可作为"确定是凯路水表"的判据。
+/// 去掉冒号即 `snCode`（`C47F0EDD2E9C`）；广播 Service UUID 为 `FEE7`。
 struct DiscoveredPeripheral: Identifiable, Equatable {
     let id: UUID
     let name: String
@@ -70,7 +65,7 @@ struct DiscoveredPeripheral: Identifiable, Equatable {
         DeviceAddress.advertisedSN(manufacturerData)
     }
 
-    /// 把 snCode 还原成常见 MAC 写法（仅用于展示/对照）
+    /// 把 snCode 还原成冒号分隔的 MAC 写法（仅用于展示）
     var parsedMac: String? {
         guard let sn = parsedSnCode, sn.count == 12 else { return nil }
         return stride(from: 0, to: 12, by: 2)
@@ -91,32 +86,11 @@ struct DiscoveredPeripheral: Identifiable, Equatable {
             .joined(separator: "\n")
     }
 
-    /// 看起来像不像水控设备——用于默认过滤掉耳机、手环之类。
+    /// 判断是否为水控设备（用于过滤耳机、手环等无关外设）。
     ///
-    /// 判据（任一命中）：
-    /// 1. 广播 Service UUID 含 `FEE7`（**实测 6 台真水表全部命中，最可靠**）
-    /// 2. manufacturerData 是严格的 8 字节 `00 00 + MAC` 格式
-    /// 3. 名称带关键词
-    ///
-    /// ⚠️ 不再用「有 manufacturerData 就算」——实测 56 台里 31 台都有广播数据，
-    /// 里面绝大多数是耳机、手环、共享设备，那样筛等于没筛。
-    ///
-    /// 这个判定**只用于默认筛选**，界面上永远可以切到「全部」。
-    /// 是不是热水器——**直接对照 Android `BluetoothScanner.onScanResult`**。
-    ///
-    /// Android 的判据就一行：
-    /// ```kotlin
-    /// val deviceName = device.name ?: return
-    /// if (deviceName.contains("KLCXKJ-Water", ignoreCase = true)) { ... }
-    /// ```
-    /// 也就是说 **名字不含 `KLCXKJ-Water` 的一律不收**，扫描结果里根本不会出现
-    /// 打印机（Paperang）、耳机、手环这些东西。
-    ///
-    /// 只加一条 iOS 特有的补偿：iOS 的 `CBPeripheral.name` 读的是系统缓存，
-    /// 缓存没命中就是 `nil`（Android 的 `device.name` 更可靠）。这时退一步，
-    /// 用「广播 UUID 含 FEE7 **且**能解析出 8B/0000 开头的 snCode」兜住，
-    /// 免得整台设备凭空消失。**兜底也要求两条同时成立**，不能只看一条，
-    /// 否则又会把带 manufacturerData 的杂设备放进来。
+    /// 主判据为广播名含 `KLCXKJ-Water`。因 `CBPeripheral.name` 依赖系统缓存偶尔为 `nil`，
+    /// 兜底要求「广播 Service UUID 含 `FEE7` 且能解析出 8 字节 `00 00 + MAC` 格式的 `snCode`」
+    /// 同时成立，避免把其他带 manufacturerData 的杂设备放进来。
     var looksLikeWaterMeter: Bool {
         if name.localizedCaseInsensitiveContains("KLCXKJ-Water") { return true }
         return hasKlcxkjService && parsedSnCode != nil
@@ -405,18 +379,12 @@ final class BLEScanner: NSObject, ObservableObject {
     /// 供业务层连接时复用的 central
     var manager: CBCentralManager? { central }
 
-    /// 取扫描时缓存的 `CBPeripheral`。
-    ///
-    /// ⚠️ iOS **不能**像 Android 那样用 MAC 直接 `getRemoteDevice()`，
-    /// 唯一可行的连接方式是拿扫描到的这个对象去 `connect`。
+    /// 取扫描时缓存的 `CBPeripheral`（CoreBluetooth 不能按 MAC 直接构造连接对象）。
     func peripheral(for id: UUID) -> CBPeripheral? {
         peripherals[id]
     }
 
-    /// 按 snCode 取扫描时缓存的 `CBPeripheral`。
-    ///
-    /// 「上次使用设备」和「扫码绑定」都只有 snCode，但要连蓝牙就必须拿到这个对象
-    /// （iOS 不能像 Android 那样 `getRemoteDevice(mac)` 新建一个）。
+    /// 按 snCode 取扫描时缓存的 `CBPeripheral`（供「上次使用」与「扫码绑定」建立连接）。
     func peripheral(forSn sn: String) -> CBPeripheral? {
         guard !sn.isEmpty else { return nil }
         let key = DeviceAddress.normalize(sn) ?? sn
@@ -490,9 +458,8 @@ final class BLEScanner: NSObject, ObservableObject {
 
     /// 扫描结束。
     ///
-    /// ⚠️ 排序只在**结束后做一次**，不能实时排：扫描过程中 RSSI 一直小幅波动，
-    /// 实时重排会让列表不停跳动，用户正要点的那台被挪走 → 点错设备。
-    /// 在澡堂里点错意味着替别人付了水费（Android 注释里专门写了这条）。
+    /// 只在结束后按 RSSI 排一次，绝不实时重排——扫描中 RSSI 一直在跳，
+    /// 列表跟着上下乱窜很容易点错隔壁设备，在澡堂里替别人付水费就太冤了。
     private func finishScan() {
         scanTimer?.invalidate()
         scanTimer = nil
@@ -780,7 +747,7 @@ extension BLEScanner: CBPeripheralDelegate {
 // MARK: - 工具
 
 extension Data {
-    /// 每字节两位大写十六进制，空格分隔——方便和 Android 日志里的抓帧对比
+    /// 每字节两位大写十六进制，空格分隔，便于日志排查
     var hexSpaced: String {
         map { String(format: "%02X", $0) }.joined(separator: " ")
     }

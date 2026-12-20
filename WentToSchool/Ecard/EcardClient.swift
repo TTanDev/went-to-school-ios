@@ -1,8 +1,8 @@
 import Foundation
 import CryptoKit
 
-/// 广西制造工程职业技术学院 · 缴费一卡通电费查询纯代码客户端（仅包含只读查询接口，不涉及支付/下单）。
-/// 完整复现：SSO SM2 登录 → 302 取 code → ssoRedirect 换 SESSION → firstInterFace → getUserBaseInfo → typeList → merMapList → selectAndCheckOrder。
+/// 缴费一卡通电费查询客户端（仅只读查询接口，不涉及支付/下单）。
+/// 流程：SSO SM2 登录 → 302 取 code → ssoRedirect 换 SESSION → firstInterFace → getUserBaseInfo → typeList → merMapList → selectAndCheckOrder。
 struct EcardSession: Sendable {
     let sessionToken: String
     let merchantId: Int

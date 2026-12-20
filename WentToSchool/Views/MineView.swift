@@ -23,7 +23,7 @@ struct MineView: View {
     @State private var diffForSheet: TimetableDiff?
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.0"
     }
 
     private var accountSummaryText: String {
@@ -36,16 +36,24 @@ struct MineView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                accountEntrySection
-                if model.hasCredential || model.timetable != nil {
-                    academicSection
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                let greeting = StudentGreeting.make(
+                    studentName: model.timetable?.studentName,
+                    date: context.date
+                )
+                List {
+                    accountEntrySection
+                    if model.hasCredential || model.timetable != nil {
+                        academicSection
+                    }
+                    moreSection
                 }
-                moreSection
+                .listStyle(.insetGrouped)
+                .contentMargins(.top, 12, for: .scrollContent)
+                .navigationTitle(greeting.text)
+                .navigationBarTitleDisplayMode(.large)
+                .background(CompactLargeTitleConfigurator(fontSize: 22))
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("我的")
-            .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showJwxtLogin) { JwxtLoginView() }
             .alert("教务数据刷新结果", isPresented: $showResult) {
                 Button("好", role: .cancel) {
@@ -262,7 +270,7 @@ struct MineView: View {
                             .foregroundStyle(.secondary)
                     }
                 } label: {
-                    Label("版本", systemImage: "info.circle")
+                    Label("关于上了个学", systemImage: "info.circle")
                 }
             }
         }
@@ -780,11 +788,11 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.0"
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "10"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "13"
     }
 
     var body: some View {
@@ -810,6 +818,11 @@ private struct VersionInfoView: View {
             Section("应用信息") {
                 LabeledContent("作者", value: "TTan")
                 LabeledContent("当前版本", value: "v\(shortVersion)")
+                NavigationLink {
+                    PrivacyNoticeView()
+                } label: {
+                    Text("隐私说明")
+                }
             }
 
             if let latest = updateMonitor.availableVersion {
@@ -849,7 +862,7 @@ private struct VersionInfoView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("版本")
+        .navigationTitle("关于上了个学")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             // 每次进入版本页都强制静默刷新一次，保证版本号、更新日志和下载链接是最新的
@@ -1057,5 +1070,88 @@ struct FirstWeekSheet: View {
 
     private func dateText(_ date: Date) -> String {
         date.formatted(.dateTime.year().month().day())
+    }
+}
+
+// MARK: - 隐私说明
+
+private struct PrivacyNoticeView: View {
+    var body: some View {
+        List {
+            Section("账号与凭证存储") {
+                Text("教务系统、趣智校园与缴费一卡通的账号密码及登录凭证仅加密保存在本机钥匙串中，用于课表、成绩、考试、校园用水与宿舍电费查询，不会上传至任何第三方服务器。退出登录或关闭「记住密码」时将立即清除对应凭证。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 2)
+            }
+            Section("数据直连与免登录查询") {
+                Text("教务数据、趣智校园及登录模式下的宿舍电费均由本机直连对应服务；选择「宿舍电费 · 免登录」时，仅向同学维护的公开查询接口提交你填写的宿舍号以获取剩余电量，不包含个人学号或身份信息。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 2)
+            }
+            Section("设备权限与本地日志") {
+                Text("蓝牙与相机权限仅用于搜索、扫码绑定与控制校园热水器；应用运行日志仅保存在本机，仅在你主动点击导出时由你自行分享。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 2)
+            }
+            Section("桌面小组件与版本检查") {
+                Text("桌面小组件仅读取本机同步的课表、电量与设备状态快照，不保存任何账号密码；检查更新仅请求公开的 GitHub Releases 信息。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 2)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("隐私说明")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 仅调整当前「我的」页导航栏大标题字号，保留原生 navigationTitle 滚动吸顶行为，不影响其他 Tab
+private struct CompactLargeTitleConfigurator: UIViewControllerRepresentable {
+    let fontSize: CGFloat
+
+    func makeUIViewController(context: Context) -> Controller {
+        let vc = Controller()
+        vc.fontSize = fontSize
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: Controller, context: Context) {
+        uiViewController.fontSize = fontSize
+        uiViewController.applyAppearance()
+    }
+
+    final class Controller: UIViewController {
+        var fontSize: CGFloat = 22
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            applyAppearance()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            applyAppearance()
+        }
+
+        func applyAppearance() {
+            guard let navBar = navigationController?.navigationBar else { return }
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: fontSize, weight: .bold)
+            ]
+            let standard = navBar.standardAppearance.copy()
+            standard.largeTitleTextAttributes = attrs
+            navBar.standardAppearance = standard
+
+            let scrollEdge = (navBar.scrollEdgeAppearance ?? UINavigationBarAppearance()).copy()
+            if navBar.scrollEdgeAppearance == nil {
+                scrollEdge.configureWithTransparentBackground()
+            }
+            scrollEdge.largeTitleTextAttributes = attrs
+            navBar.scrollEdgeAppearance = scrollEdge
+        }
     }
 }

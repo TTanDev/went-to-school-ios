@@ -57,12 +57,11 @@ struct DeviceInfo: Decodable {
     /// 预扣金额（元）
     var withholdYuan: Double? { withholdMoney?.value }
 
-    /// 是否「只能靠手机蓝牙直连控制」的水表。
+    /// 是否为仅支持蓝牙直连控制的水表。
     ///
-    /// ⚠️ **只认服务端标记 `isBle`**，不能用 `smallTypeId == 1` 兜底——
-    /// Android 的 DeviceModels.kt 里明确写了：两所学校的 4G 表 `smallTypeId` 也都是 1，
-    /// 拿它判断会把正常的云端表拦下来（表现为「这台设备打不开」）。
-    /// 服务端不返回 `isBle` 时只能当普通表试一次，失败后再问用户要不要改用蓝牙。
+    /// 只认服务端标记 `isBle`，不能用 `smallTypeId == 1` 兜底——
+    /// 4G 云端表的 `smallTypeId` 往往也是 1，拿它兜底会把正常云端表误拦下来。
+    /// 未返回 `isBle` 时先按云端表尝试，失败后再引导切换蓝牙。
     var needsBluetoothControl: Bool { isBle == true }
 
     /// 正向识别饮水机。该分类也用于阻止缺项目资料的饮水机借用默认账户。
@@ -72,8 +71,7 @@ struct DeviceInfo: Decodable {
         return ["饮水", "直饮", "开水机", "开水器", "冷水"].contains { name.contains($0) }
     }
 
-    // displayName / typeEmoji / statusText 等展示逻辑在 DeviceInfoDisplay.swift
-    // （那边是逐条对照 Android DeviceModels.kt 的完整实现，别在这里重复）
+    // displayName / typeEmoji / statusText 等展示逻辑统一放在 DeviceInfoDisplay.swift
 
     /// 用于蓝牙连接的地址
     ///
@@ -129,14 +127,10 @@ struct BluetoothRateOrderData: Decodable {
 
 /// `/order/upload/bluetooth/data` 的返回
 struct BluetoothUploadData: Decodable {
-    /// ⚠️ 单位是**厘**（1 元 = 1000 厘）。
+    /// 单位是「厘」（1 元 = 1000 厘），展示前必须走 `MoneyFormat.milliToYuan`。
+    /// 直接当元用会当场放大 1000 倍，看着账单能把人吓醒。
     ///
-    /// Android `BleModels.kt` 里 `upMoney` 声明成 `Int?`，展示前统一过
-    /// `MoneyFormat.milliToYuan`（`WidgetBleService.kt:231` 有注释：
-    /// 「服务端金额单位是厘，换算成元再交给通知」）。
-    /// 直接当元用会**静默放大 1000 倍**。
-    ///
-    /// 另外服务端在不同学校用过 `upMoney` / `consumeMoney` 两个名字，两个都收。
+    /// 服务端在不同学校返回过 `upMoney` / `consumeMoney` 两个字段，这里一并兼容。
     let upMoney: AnyNumber?
     let consumeMoney: AnyNumber?
     let orderNo: String?
@@ -283,12 +277,10 @@ struct BillDTO: Codable, Identifiable {
         return (seconds >= 15 && seconds <= 60 * 60) ? seconds : nil
     }
 
-    /// 冒号之后的**原始**设备名。
+    /// 冒号之后的原始设备名。
     ///
-    /// ⚠️ 不能过 `formatDeviceName`：那条规则会把 `洗手台54-` 前缀剥掉、
-    /// 还会把结尾的「洗手台」换成「房」。用它判断设备类型的话，
-    /// 洗手台账单会被判成「卫生间热水器」（实测反馈）。
-    /// Android 的 `BillDTO.deviceTypeLabel` 也是直接用 `substringAfter(":")`。
+    /// 不能先过 `formatDeviceName`：格式化会剥掉 `洗手台54-` 前缀并把末尾「洗手台」
+    /// 替换成「房」，用格式化后的名字分类会把洗手台账单误判为卫生间热水器。
     var rawNamePart: String {
         let raw = description ?? ""
         guard let r = raw.range(of: ":") else { return raw }
@@ -298,7 +290,7 @@ struct BillDTO: Codable, Identifiable {
     /// 展示用的设备名（过一遍格式化：去掉「热水表-」「洗手台54-」这类前缀）
     var displayNamePart: String { DeviceInfo.formatDeviceName(rawNamePart) }
 
-    /// 是否饮水机账单（对照 Android：对**完整 description** 判，不是截取后的名字）
+    /// 是否饮水机账单（按完整 description 判断，避免截断后丢失关键词）
     var isDrinkingWaterBill: Bool {
         let markers = ["饮水", "直饮", "冷水", "开水机", "开水器"]
         let hasMarker = [description, deviceTypeName, deviceDescription].compactMap { $0 }.contains { value in
@@ -412,6 +404,6 @@ struct DownRateResultData: Decodable {
     let snCode: String?
     let preDeductMoney: AnyNumber?
 
-    /// 开阀成功判据（对照 Android）：`state == 0 || result == 0 || orderNo != nil`
+    /// 开阀成功判据：`state == 0 || result == 0 || orderNo != nil`
     var looksOpened: Bool { state == 0 || result == 0 || orderNo != nil }
 }

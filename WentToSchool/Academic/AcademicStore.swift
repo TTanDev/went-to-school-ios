@@ -16,6 +16,8 @@ final class Store {
     private let keyFirstMondayTerm = "wts_semester_first_monday_term"
     private let keyUser = "jwxt_user"
     private let keyPass = "jwxt_pass"
+    private let keyRememberedUser = "jwxt_remembered_user"
+    private let keyRememberedPass = "jwxt_remembered_pass"
 
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -147,6 +149,26 @@ final class Store {
     func clearCredential() {
         CourseSharedKeychain.delete(account: keyUser)
         CourseSharedKeychain.delete(account: keyPass)
+    }
+
+    // MARK: 教务记住密码（独立于当前登录态，退出登录后仍可回填）
+
+    var rememberedCredential: (user: String, pass: String)? {
+        guard let user = CourseSharedKeychain.load(account: keyRememberedUser), !user.isEmpty,
+              let pass = CourseSharedKeychain.load(account: keyRememberedPass), !pass.isEmpty else {
+            return nil
+        }
+        return (user, pass)
+    }
+
+    func saveRememberedCredential(user: String, pass: String) {
+        CourseSharedKeychain.save(user, account: keyRememberedUser)
+        CourseSharedKeychain.save(pass, account: keyRememberedPass)
+    }
+
+    func clearRememberedCredential() {
+        CourseSharedKeychain.delete(account: keyRememberedUser)
+        CourseSharedKeychain.delete(account: keyRememberedPass)
     }
 
     // MARK: 课表小组件快照

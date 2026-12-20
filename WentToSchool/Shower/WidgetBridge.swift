@@ -9,7 +9,7 @@ enum WidgetAppDestination: Equatable {
     case showerBills
 }
 
-/// Android WidgetBridge 的同一职责：发布展示快照，控制仍交给已有水控链。
+/// 小组件桥接层：向 App Group 发布展示快照，具体设备控制仍交给水控链执行。
 /// App Group 不保存登录令牌、手机号或密码。
 @MainActor final class WidgetBridge: ObservableObject {
     static let shared = WidgetBridge()

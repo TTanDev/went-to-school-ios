@@ -1,6 +1,6 @@
 import Foundation
 
-/// 对齐 Android incoming Channel：保留写入期间先到达的本次应答。
+/// 蓝牙应答缓冲：保留写入期间先到达的本次应答。
 /// 只容纳一条串行命令的首帧，不积累无关广播或上一条命令的帧。
 struct BleReplyBuffer {
     private var token: UUID?

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00D0FC68AEB910EAAF71D713 /* StudentGreeting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2A486DA0EED3BDBDA5C65C /* StudentGreeting.swift */; };
 		048C0ECEAAA582D89CC22F20 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 683ADDCADCFCA956F3A70D89 /* Assets.xcassets */; };
 		06333908011D28B657B1A710 /* KickWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE20E7883CB8B8589105952D /* KickWatch.swift */; };
 		0801ECD8912DCF56643ED8BB /* BleFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33FD246D47C5CFBCD80968C /* BleFrame.swift */; };
@@ -91,6 +92,7 @@
 		99E0B6B57A83E5D2F36189B6 /* CourseWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C556289A553B57DAB6CC7188 /* CourseWidget.swift */; };
 		9C34ECE9BC90F72A3EF54232 /* ProfileCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38B18704D42FE5E6C8AFBC42 /* ProfileCache.swift */; };
 		A13344672FD70E5C0820101D /* ChargeEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20E6420DCB70C50BAE032A75 /* ChargeEstimator.swift */; };
+		A49428FDBD691716C185AD5E /* StudentGreeting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2A486DA0EED3BDBDA5C65C /* StudentGreeting.swift */; };
 		A5B4243955495B9F52F5955C /* TimetableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9913CADF0F3ACB671AB986 /* TimetableView.swift */; };
 		A6426F2E142E5EB5D82FD337 /* ProjectAuthRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B2657EE588B208ED9F5079 /* ProjectAuthRepository.swift */; };
 		ADEA14E9E225745EA535B658 /* EcardLoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F21186E7204972DF76FE81 /* EcardLoginView.swift */; };
@@ -198,6 +200,7 @@
 		5818250E5C22C095BAB38AFB /* HomeDeviceLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeDeviceLayout.swift; sourceTree = "<group>"; };
 		581A647A7AFFDAEE5C63662F /* ConsumptionCachePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumptionCachePolicy.swift; sourceTree = "<group>"; };
 		5B24E581CBCF9CBF9514C9C7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		5B2A486DA0EED3BDBDA5C65C /* StudentGreeting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudentGreeting.swift; sourceTree = "<group>"; };
 		5D5E0025550A2385F967A6C4 /* AcademicModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicModel.swift; sourceTree = "<group>"; };
 		6048B7FE5AC0057A72AE6711 /* ElectricityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElectricityWidget.swift; sourceTree = "<group>"; };
 		60492E9A8E41BD73876DB452 /* ProjectAuthContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectAuthContext.swift; sourceTree = "<group>"; };
@@ -412,6 +415,7 @@
 				83FEC06B174C3FDEC4D11A65 /* ShowerActivityAttributes.swift */,
 				E984278092B95E426780C425 /* ShowerActivityViews.swift */,
 				3D5C1ECDF26B52F5B49788AC /* SilentRefreshGate.swift */,
+				5B2A486DA0EED3BDBDA5C65C /* StudentGreeting.swift */,
 				C9A0F86968384522020BBFD0 /* WidgetSnapshot.swift */,
 			);
 			path = Shared;
@@ -632,6 +636,7 @@
 				612D64D8E94921448BCF1F53 /* Signer.swift in Sources */,
 				E1B3CF49B6494567693AE881 /* SilentRefreshGate.swift in Sources */,
 				4E148C297175F6BB050F5393 /* SpendingTrendCard.swift in Sources */,
+				00D0FC68AEB910EAAF71D713 /* StudentGreeting.swift in Sources */,
 				0CD0AACD32A811BF5BBF2EAC /* Theme.swift in Sources */,
 				F32C17B1FDA2AE054AE0D4CA /* ThemeGlyph.swift in Sources */,
 				EB0B23EF54E7487ECB148AE2 /* TimetableModels.swift in Sources */,
@@ -662,6 +667,7 @@
 				0B48150757394348CE711D31 /* ShowerActivityViews.swift in Sources */,
 				87562968592435AE93DBBDA4 /* ShowerWidgets.swift in Sources */,
 				F4FDD6EE69A65495E4E2322C /* SilentRefreshGate.swift in Sources */,
+				A49428FDBD691716C185AD5E /* StudentGreeting.swift in Sources */,
 				893086F433F68329BCFB2041 /* WidgetSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
