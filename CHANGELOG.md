@@ -1,5 +1,12 @@
 # Changelog (Developer)
 
+## v1.6.1 (build 14) - 2026-12-21
+- **4×2 Medium Course Widget (`KcbMediumWidget`)**: Added `.systemMedium` timetable widget (`今日课表(中)`) in `CourseWidget.swift` & `WentToSchoolWidgets`, showing all courses of the day (up to 5) in equal-height frosted cards with 23:00 switch to tomorrow and centered `第 x/y 周` footer; renamed small course widget to `今日课表(小)` and persisted `totalWeeks` in `CourseWidgetSnapshot`.
+- **Widget Customization & Style Store**: Added `WtsWidgetKind`, `WidgetCustomStyle`, `WidgetStyleStore`, and `WidgetCustomBackgroundView` in `CourseWidgetSnapshot.swift` backed by App Group `group.com.hualala.wenttoschool/WidgetStyles/`, supporting per-widget compressed JPEG custom backgrounds and hex text color overrides across all 6 widgets (`CourseWidget.swift`, `ElectricityWidget.swift`, `ShowerWidgets.swift`).
+- **Widget Settings & Native `UIScrollView` Cropper**: Added `WidgetSettingsView` under「我的 → 详细设置 → 外观与个性化 → 小组件」with live `WidgetCenter.shared.getCurrentConfigurations` status, half-sheet editor (`WidgetStyleEditorView`) with smooth `.presentationDetents` expansion into a native `UIScrollView` focal-point zoom/drag cropper (`1:1` for 2×2, `2.12:1` for 4×2) and preset + system `ColorPicker` text color controls.
+- **First-Time Widget Guide Sheet**: Added `WidgetGuideStore` & `WidgetGuideSheet` (`.presentationDetents([.medium])`, 3 privacy-safe placeholder cards, `去添加` deep-nav via `MineDestination`, `不再提示` permanent flag, 168-hour snooze cooldown on dismiss, and active-dialog/shower conflict guard in `MainRootView.swift`).
+- **Navigation & Header Polish**: Restored `.navigationTitle("我的")` / `"生活"` with `.toolbar(.hidden, for: .navigationBar)` and tight `8pt` top `contentMargins` in `MineView.swift` & `LifeView.swift`, fixing long-press back-button route history showing the greeting string.
+
 ## v1.6.0 (build 13) - 2026-12-20
 - **96-Particle Login Orbital Animation**: Ported deterministic 96-particle physics & repulsion engine (based on `ngocdevv/icloud-sign-in-animation`, MIT) via 120Hz `CADisplayLink` + Core Graphics in `JwxtLoginView.swift`, with 3.2s minimum duration, keyboard pre-dismiss (`160ms`), inward success shrink, and dedicated service badge themes across JWXT (`.academic`), Quzhi (`.quzhi`), and Ecard login query (`.ecard`).
 - **JWXT Remember Password**: Added independent `jwxt_remembered_user` / `jwxt_remembered_pass` Keychain entries in `AcademicStore.swift` that persist across `logout()` and auto-fill `JwxtLoginView`.

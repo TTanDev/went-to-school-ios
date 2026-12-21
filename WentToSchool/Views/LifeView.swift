@@ -50,11 +50,22 @@ struct LifeView: View {
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
                 List {
+                    Section {
+                        Text("生活")
+                            .font(.largeTitle.bold())
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
                     washSection
                     electricitySection
                     academicSection
                 }
                 .listStyle(.insetGrouped)
+                .contentMargins(.top, 8, for: .scrollContent)
+                .listSectionSpacing(14)
                 .onChange(of: scrollRevision) { _, _ in
                     scrollToPendingAnchor(using: proxy)
                 }
@@ -63,7 +74,8 @@ struct LifeView: View {
                 }
             }
             .navigationTitle("生活")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: LifeRoute.self) { route in
                 switch route {
                 case .showerDevices:

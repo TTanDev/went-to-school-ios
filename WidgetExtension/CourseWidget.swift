@@ -185,10 +185,14 @@ struct KcbWidgetView: View {
             .fixedSize(horizontal: true, vertical: false)
     }
 
+    private var textColor: Color {
+        WidgetStyleStore.textColor(for: .kcbSmall) ?? .white
+    }
+
     private var headerWeekday: some View {
         Text(verbatim: weekdayText)
             .font(.system(size: 11))
-            .foregroundStyle(.white.opacity(0.6))
+            .foregroundStyle(textColor.opacity(0.65))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
     }
@@ -205,10 +209,10 @@ struct KcbWidgetView: View {
                 if isTomorrow {
                     Text("明天")
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(textColor)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.white.opacity(0.28)))
+                        .background(Capsule().fill(textColor.opacity(0.24)))
                         .lineLimit(1)
                         .fixedSize()
                 }
@@ -219,7 +223,7 @@ struct KcbWidgetView: View {
             if items.isEmpty {
                 Text(isTomorrow ? "明天没有课" : "今天没有课")
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(textColor.opacity(0.65))
             } else if entry.snapshot?.mode == 2 {
                 compactList
             } else if let course = headline {
@@ -231,7 +235,7 @@ struct KcbWidgetView: View {
             } else {
                 Text("今天的课结束了")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(textColor.opacity(0.65))
             }
 
             Spacer(minLength: 5)
@@ -241,8 +245,10 @@ struct KcbWidgetView: View {
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 8)
-        .foregroundStyle(.white)
-        .containerBackground(for: .widget) { MountainBackground() }
+        .foregroundStyle(textColor)
+        .containerBackground(for: .widget) {
+            WidgetCustomBackgroundView(kind: .kcbSmall) { MountainBackground() }
+        }
         .widgetURL(URL(string: "wenttoschool-widget://timetable"))
     }
 
@@ -255,7 +261,7 @@ struct KcbWidgetView: View {
             Text(course.periodText)
                 .font(.system(size: 13.5, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(textColor.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
 
@@ -269,7 +275,7 @@ struct KcbWidgetView: View {
             if !detailLine(course).isEmpty {
                 Text(detailLine(course))
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(textColor.opacity(0.75))
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
@@ -280,14 +286,14 @@ struct KcbWidgetView: View {
         HStack(spacing: 5) {
             Image(systemName: "arrow.turn.down.right")
                 .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(textColor.opacity(0.5))
             Text(course.periodText)
                 .font(.system(size: 10, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(textColor.opacity(0.78))
             Text(course.name)
                 .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(textColor.opacity(0.78))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -309,7 +315,7 @@ struct KcbWidgetView: View {
                     Text(course.periodText)
                         .font(.system(size: 11, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(textColor.opacity(0.85))
                     Text(course.name)
                         .font(.system(size: 11))
                         .lineLimit(1)
@@ -324,7 +330,7 @@ struct KcbWidgetView: View {
         if extraCount > 0 {
             Text("还有 \(extraCount) 堂课")
                 .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(textColor.opacity(0.6))
         }
     }
 }
@@ -334,10 +340,171 @@ struct KcbWidget: Widget {
         StaticConfiguration(kind: "KcbWidget", provider: Provider()) { entry in
             KcbWidgetView(entry: entry)
         }
-        .configurationDisplayName("课程表")
+        .configurationDisplayName("今日课表(小)")
         .description("显示今天的课程安排")
         .supportedFamilies([.systemSmall])
         // 系统默认再套 16pt 边距，会和自己的 padding 叠加，导致内容被压窄
+        .contentMarginsDisabled()
+    }
+}
+
+// MARK: - 中号课表小组件（4×2 竖排均匀分布）
+
+struct KcbMediumWidgetView: View {
+    let entry: KcbEntry
+
+    private var calendar: Calendar { Calendar.current }
+    private var isTomorrow: Bool { calendar.component(.hour, from: entry.date) >= 23 }
+    private var referenceDate: Date {
+        isTomorrow
+            ? (calendar.date(byAdding: .day, value: 1, to: entry.date) ?? entry.date)
+            : entry.date
+    }
+    private var items: [CourseItem] { entry.snapshot?.items(on: referenceDate) ?? [] }
+    private var dayCourses: [CourseItem] { Array(items.prefix(5)) }
+
+    private var dateText: String {
+        let c = calendar.dateComponents([.month, .day], from: entry.date)
+        return "\(c.month ?? 1)月\(c.day ?? 1)日"
+    }
+    private var weekdayText: String {
+        let names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        let weekday = calendar.component(.weekday, from: entry.date)
+        return names[(weekday - 1) % 7]
+    }
+    private var weekFooterText: String? {
+        guard let snap = entry.snapshot else { return nil }
+        let total = snap.effectiveTotalWeeks
+        let current = min(max(snap.weekNumber(on: referenceDate), 1), total)
+        return "第 \(current)/\(total) 周"
+    }
+
+    private var textColor: Color {
+        WidgetStyleStore.textColor(for: .kcbMedium) ?? .white
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // 顶部：左侧月日+周几，右侧「明天」胶囊
+            HStack(spacing: 5) {
+                Text(verbatim: dateText)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                Text(verbatim: weekdayText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(textColor.opacity(0.68))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if isTomorrow {
+                    Text("明天")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(textColor)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(textColor.opacity(0.24)))
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            // 中间：展示当天全部课程（最多 5 节），23:00 自动切到明天课表
+            if entry.snapshot == nil {
+                Text("打开 App 同步教务课表")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(textColor.opacity(0.75))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if dayCourses.isEmpty {
+                Text(isTomorrow ? "明天没有课" : "今天没有课")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(textColor.opacity(0.75))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                let count = dayCourses.count
+                HStack(alignment: .top, spacing: count >= 4 ? 6 : 8) {
+                    ForEach(dayCourses) { course in
+                        courseColumn(course, columnCount: count)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            Spacer(minLength: 5)
+
+            // 底部居中：第 x/y 周
+            if let weekFooterText {
+                Text(weekFooterText)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(textColor.opacity(0.75))
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 14)
+        .padding(.top, 11)
+        .padding(.bottom, 8)
+        .foregroundStyle(textColor)
+        .containerBackground(for: .widget) {
+            WidgetCustomBackgroundView(kind: .kcbMedium) { MountainBackground() }
+        }
+        .widgetURL(URL(string: "wenttoschool-widget://timetable"))
+    }
+
+    private func courseColumn(_ course: CourseItem, columnCount: Int) -> some View {
+        let nameSize: CGFloat = columnCount <= 2 ? 13.5 : (columnCount == 3 ? 12 : 10.5)
+        let periodSize: CGFloat = columnCount >= 4 ? 10 : 11
+        let roomSize: CGFloat = columnCount >= 4 ? 9.5 : 10
+        let detail = course.room.isEmpty ? course.teacher : course.room
+
+        return VStack(spacing: 4) {
+            Text(course.periodText)
+                .font(.system(size: periodSize, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(textColor.opacity(0.8))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+            Spacer(minLength: 2)
+
+            Text(course.name)
+                .font(.system(size: nameSize, weight: .bold))
+                .foregroundStyle(textColor)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .minimumScaleFactor(0.72)
+
+            Spacer(minLength: 2)
+
+            Text(detail.isEmpty ? " " : detail)
+                .font(.system(size: roomSize))
+                .foregroundStyle(textColor.opacity(0.76))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, columnCount >= 4 ? 5 : 7)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(textColor.opacity(0.14))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(textColor.opacity(0.18), lineWidth: 0.5)
+        )
+    }
+}
+
+struct KcbMediumWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "KcbMediumWidget", provider: Provider()) { entry in
+            KcbMediumWidgetView(entry: entry)
+        }
+        .configurationDisplayName("今日课表(中)")
+        .description("横向排布今日剩余课程与当前周次")
+        .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
     }
 }

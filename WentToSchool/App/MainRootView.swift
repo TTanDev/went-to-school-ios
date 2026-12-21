@@ -13,8 +13,12 @@ struct MainRootView: View {
 
     @State private var tab = 0
     @State private var lifePath = NavigationPath()
+    @State private var minePath = NavigationPath()
     @State private var lifeScrollAnchor: String?
     @State private var lifeScrollRevision = UUID()
+    @State private var showWidgetGuide = false
+    @State private var launchSessionToken = UUID().uuidString
+    @ObservedObject private var ecard = EcardStore.shared
 
     // 趣智校园业务容器（跨 Tab 存活）
     @StateObject private var flow = ShowerFlow()
@@ -91,7 +95,7 @@ struct MainRootView: View {
                     .tabItem { Label("生活", systemImage: "sparkles") }
                     .tag(1)
 
-                    MineView(flow: flow)
+                    MineView(flow: flow, path: $minePath)
                         .tabItem { Label("我的", systemImage: "person.crop.circle") }
                         .badge(updateMonitor.hasUpdate ? "新" : nil)
                         .tag(2)
@@ -123,6 +127,29 @@ struct MainRootView: View {
             .preferredColorScheme(academic.appearance.colorScheme)
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showWidgetGuide, onDismiss: {
+            // 手动滑下关闭（非点击「不再提示」）：记录关闭时间，一周（168 小时）后再提醒
+            WidgetGuideStore.markSnoozed()
+        }) {
+            WidgetGuideSheet(
+                onGoAdd: {
+                    WidgetGuideStore.markSnoozed()
+                    showWidgetGuide = false
+                    tab = 2
+                    var nextPath = NavigationPath()
+                    nextPath.append(MineDestination.detailedSettings)
+                    nextPath.append(MineDestination.widgetSettings)
+                    minePath = nextPath
+                },
+                onNeverRemind: {
+                    WidgetGuideStore.markSeen()
+                    showWidgetGuide = false
+                }
+            )
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+            .preferredColorScheme(academic.appearance.colorScheme)
+        }
         .overlay { flowDialogs }
         .modifier(ShowerDialogsModifier(flow: flow))
         .overlay { toastLayer }
@@ -150,8 +177,18 @@ struct MainRootView: View {
             Text("当前版本为 v\(updateMonitor.currentVersion)，前往「我的 → 版本」可查看更新详情。")
         }
         .task(id: scenePhase) {
+            if scenePhase == .background {
+                // 下次从后台回到前台视为「下次打开 App」
+                if hasWidgetGuideMilestone {
+                    WidgetGuideStore.markEligibleIfNeeded(sessionToken: launchSessionToken)
+                    launchSessionToken = UUID().uuidString
+                }
+                return
+            }
             guard scenePhase == .active else { return }
             consumeAppDestination()
+            syncWidgetGuideEligibility()
+            await checkWidgetGuideIfNeeded()
             await updateMonitor.checkSilentlyIfNeeded()
             await runSilentRefresh()
             while !Task.isCancelled {
@@ -159,6 +196,11 @@ struct MainRootView: View {
                 guard !Task.isCancelled else { break }
                 await updateMonitor.checkSilentlyIfNeeded()
                 await runSilentRefresh()
+            }
+        }
+        .onChange(of: hasWidgetGuideMilestone) { _, met in
+            if met {
+                WidgetGuideStore.markEligibleIfNeeded(sessionToken: launchSessionToken)
             }
         }
         .onChange(of: widgets.destinationRevision) { _, _ in
@@ -184,6 +226,42 @@ struct MainRootView: View {
             openActiveShowerFromLiveActivity: openActiveShowerFromLiveActivity,
             setMinimized: { showerMinimized = $0 }
         ))
+    }
+
+    // MARK: - 小组件引导检查
+
+    private var hasWidgetGuideMilestone: Bool {
+        academic.hasCredential
+            || session.isLoggedIn
+            || ecard.isLoggedIn
+            || (ecard.queryMode == .publicQuery && ecard.reading != nil)
+    }
+
+    private func syncWidgetGuideEligibility() {
+        if hasWidgetGuideMilestone {
+            WidgetGuideStore.markEligibleIfNeeded(sessionToken: launchSessionToken)
+        }
+    }
+
+    private var canPresentWidgetGuideNow: Bool {
+        guard !showWidgetGuide else { return false }
+        // 正在全屏用水，或已有挤号/版本更新/日志弹窗时不撞车，顺延到下次打开再检查
+        if flow.activeOrder != nil && !showerMinimized { return false }
+        if session.kickedReason != nil || updateMonitor.showUpdatePopup { return false }
+        if userPresentation.page != nil { return false }
+        return true
+    }
+
+    private func checkWidgetGuideIfNeeded() async {
+        guard canPresentWidgetGuideNow,
+              WidgetGuideStore.shouldCheckOnSession(launchSessionToken) else { return }
+        let added = await WidgetGuideStore.fetchAddedWidgetKinds()
+        if !added.isEmpty {
+            WidgetGuideStore.markSeen()
+            return
+        }
+        guard canPresentWidgetGuideNow else { return }
+        showWidgetGuide = true
     }
 
     // MARK: - 统一静默刷新通道

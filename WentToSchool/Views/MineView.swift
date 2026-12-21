@@ -1,5 +1,13 @@
 import SwiftUI
 import UIKit
+import PhotosUI
+import WidgetKit
+
+/// 「我的」Tab 内可由外部直达的二级/三级路由
+enum MineDestination: Hashable {
+    case detailedSettings
+    case widgetSettings
+}
 
 /// 统一的「我的」页：
 /// - 置顶「账号管理」二级页（教务系统账号与趣智校园账号）
@@ -13,6 +21,7 @@ struct MineView: View {
     @ObservedObject private var updateMonitor = AppUpdateMonitor.shared
 
     @ObservedObject var flow: ShowerFlow
+    @Binding var path: NavigationPath
 
     @State private var showJwxtLogin = false
     @State private var showResult = false
@@ -23,7 +32,7 @@ struct MineView: View {
     @State private var diffForSheet: TimetableDiff?
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.1"
     }
 
     private var accountSummaryText: String {
@@ -35,13 +44,22 @@ struct MineView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 let greeting = StudentGreeting.make(
                     studentName: model.timetable?.studentName,
                     date: context.date
                 )
                 List {
+                    Section {
+                        Text(greeting.text)
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
                     accountEntrySection
                     if model.hasCredential || model.timetable != nil {
                         academicSection
@@ -49,10 +67,11 @@ struct MineView: View {
                     moreSection
                 }
                 .listStyle(.insetGrouped)
-                .contentMargins(.top, 12, for: .scrollContent)
-                .navigationTitle(greeting.text)
-                .navigationBarTitleDisplayMode(.large)
-                .background(CompactLargeTitleConfigurator(fontSize: 22))
+                .contentMargins(.top, 8, for: .scrollContent)
+                .listSectionSpacing(14)
+                .navigationTitle("我的")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.hidden, for: .navigationBar)
             }
             .sheet(isPresented: $showJwxtLogin) { JwxtLoginView() }
             .alert("教务数据刷新结果", isPresented: $showResult) {
@@ -81,6 +100,14 @@ struct MineView: View {
                     model.markChangesRead()
                 } else {
                     diffForSheet = nil
+                }
+            }
+            .navigationDestination(for: MineDestination.self) { dest in
+                switch dest {
+                case .detailedSettings:
+                    DetailedSettingsView()
+                case .widgetSettings:
+                    WidgetSettingsView()
                 }
             }
         }
@@ -244,9 +271,7 @@ struct MineView: View {
 
     private var moreSection: some View {
         Section("更多") {
-            NavigationLink {
-                DetailedSettingsView()
-            } label: {
+            NavigationLink(value: MineDestination.detailedSettings) {
                 Label("详细设置", systemImage: "gearshape")
             }
 
@@ -492,7 +517,6 @@ private struct DetailedSettingsView: View {
             silentRefreshSection
             appearanceSection
             notifySection
-            widgetSection
         }
         .listStyle(.insetGrouped)
         .navigationTitle("详细设置")
@@ -594,6 +618,10 @@ private struct DetailedSettingsView: View {
 
             Toggle("显示洗浴消费趋势", isOn: $trendEnabled)
                 .onChange(of: trendEnabled) { _, v in Prefs.trendEnabled = v }
+
+            NavigationLink(value: MineDestination.widgetSettings) {
+                Label("小组件", systemImage: "square.grid.2x2")
+            }
         }
     }
 
@@ -788,7 +816,7 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.1"
     }
 
     private var buildNumber: String {
@@ -1109,49 +1137,1026 @@ private struct PrivacyNoticeView: View {
     }
 }
 
-/// 仅调整当前「我的」页导航栏大标题字号，保留原生 navigationTitle 滚动吸顶行为，不影响其他 Tab
-private struct CompactLargeTitleConfigurator: UIViewControllerRepresentable {
-    let fontSize: CGFloat
+// MARK: - 小组件引导状态管理
 
-    func makeUIViewController(context: Context) -> Controller {
-        let vc = Controller()
-        vc.fontSize = fontSize
-        return vc
+enum WidgetGuideStore {
+    private static let keySeen = "wts_widget_guide_seen_v1"
+    private static let keyEligibleSession = "wts_widget_guide_eligible_session_v1"
+    private static let keyLastDismissedAt = "wts_widget_guide_last_dismissed_v1"
+    /// 关闭弹窗（非「不再提示」）后的冷却时长：7 天（168 小时）
+    static let snoozeInterval: TimeInterval = 7 * 24 * 60 * 60
+
+    static var isSeen: Bool {
+        UserDefaults.standard.bool(forKey: keySeen)
     }
 
-    func updateUIViewController(_ uiViewController: Controller, context: Context) {
-        uiViewController.fontSize = fontSize
-        uiViewController.applyAppearance()
+    /// 永久标记已读（点击「不再提示」或检测到桌面已添加任意小组件）；覆盖安装不丢失
+    static func markSeen() {
+        UserDefaults.standard.set(true, forKey: keySeen)
     }
 
-    final class Controller: UIViewController {
-        var fontSize: CGFloat = 22
+    /// 暂时关闭弹窗：记录关闭时间，一周（168 小时）后再提示
+    static func markSnoozed(now: Date = Date()) {
+        guard !isSeen else { return }
+        UserDefaults.standard.set(now.timeIntervalSince1970, forKey: keyLastDismissedAt)
+    }
 
-        override func viewWillAppear(_ animated: Bool) {
-            super.viewWillAppear(animated)
-            applyAppearance()
+    /// 首次满足四项条件之一时记录当前会话 ID，留到下次打开 App 再检查是否弹窗
+    static func markEligibleIfNeeded(sessionToken: String) {
+        guard !isSeen else { return }
+        if UserDefaults.standard.string(forKey: keyEligibleSession) == nil {
+            UserDefaults.standard.set(sessionToken, forKey: keyEligibleSession)
         }
+    }
 
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            applyAppearance()
+    /// 是否已满足下次打开且超过冷却期的检查条件
+    static func shouldCheckOnSession(_ sessionToken: String, now: Date = Date()) -> Bool {
+        guard !isSeen,
+              let eligibleSession = UserDefaults.standard.string(forKey: keyEligibleSession),
+              !eligibleSession.isEmpty,
+              eligibleSession != sessionToken else {
+            return false
         }
+        let lastDismissed = UserDefaults.standard.double(forKey: keyLastDismissedAt)
+        if lastDismissed > 0, now.timeIntervalSince1970 - lastDismissed < snoozeInterval {
+            return false
+        }
+        return true
+    }
 
-        func applyAppearance() {
-            guard let navBar = navigationController?.navigationBar else { return }
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: fontSize, weight: .bold)
-            ]
-            let standard = navBar.standardAppearance.copy()
-            standard.largeTitleTextAttributes = attrs
-            navBar.standardAppearance = standard
-
-            let scrollEdge = (navBar.scrollEdgeAppearance ?? UINavigationBarAppearance()).copy()
-            if navBar.scrollEdgeAppearance == nil {
-                scrollEdge.configureWithTransparentBackground()
+    static func fetchAddedWidgetKinds() async -> Set<String> {
+        await withCheckedContinuation { continuation in
+            WidgetCenter.shared.getCurrentConfigurations { result in
+                switch result {
+                case .success(let infos):
+                    let valid = Set(WtsWidgetKind.allCases.map(\.rawValue))
+                    let added = Set(infos.map(\.kind).filter { valid.contains($0) })
+                    continuation.resume(returning: added)
+                case .failure:
+                    continuation.resume(returning: [])
+                }
             }
-            scrollEdge.largeTitleTextAttributes = attrs
-            navBar.scrollEdgeAppearance = scrollEdge
         }
+    }
+}
+
+// MARK: - 小组件管理页（我的 → 详细设置 → 外观与个性化 → 小组件）
+
+struct WidgetSettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var addedKinds: Set<String> = []
+    @State private var loadingStatus = true
+    @State private var styleRevision = UUID()
+    @State private var editingKind: WtsWidgetKind?
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    guideStep(index: "1", text: "在桌面空白处长按，直到图标开始抖动")
+                    guideStep(index: "2", text: "点左上角「+」（iOS 18 点「编辑 → 添加小组件」）")
+                    guideStep(index: "3", text: "搜索「上了个学」，选好对应尺寸拖到桌面即可")
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("如何添加到桌面")
+            }
+
+            Section {
+                ForEach(WtsWidgetKind.allCases) { kind in
+                    let isAdded = addedKinds.contains(kind.rawValue)
+                    let style = WidgetStyleStore.style(for: kind)
+                    Button {
+                        editingKind = kind
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color.accentColor.opacity(0.12))
+                                    .frame(width: 38, height: 38)
+                                Image(systemName: kind.symbol)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(kind.displayName)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                    Text(kind.sizeLabel)
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Color.secondary.opacity(0.14), in: Capsule())
+                                }
+                                Text(style.isCustomized ? "已自定义样式 · \(kind.subtitle)" : kind.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            if !loadingStatus {
+                                Text(isAdded ? "已添加" : "未添加")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(isAdded ? Color.green : Color.secondary)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(
+                                        (isAdded ? Color.green : Color.secondary).opacity(0.12),
+                                        in: Capsule()
+                                    )
+                            }
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .buttonStyle(.plain)
+                }
+            } header: {
+                Text(loadingStatus ? "桌面小组件" : "桌面小组件（已添加 \(addedKinds.count)/\(WtsWidgetKind.allCases.count)）")
+            } footer: {
+                Text("点击任意小组件可更换自定义背景图或调整文字颜色。")
+            }
+            .id(styleRevision)
+
+            Section("课表小组件显示") {
+                Picker("小号课表显示模式", selection: Binding(
+                    get: { model.widgetMode },
+                    set: { model.update(widgetMode: $0) }
+                )) {
+                    ForEach(Array(AppModel.widgetModeLabels.enumerated()), id: \.offset) { index, label in
+                        Text(label).tag(index)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("小组件")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await refreshStatus()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await refreshStatus() }
+            }
+        }
+        .sheet(item: $editingKind) { kind in
+            WidgetStyleEditorView(kind: kind) {
+                styleRevision = UUID()
+            }
+        }
+    }
+
+    private func refreshStatus() async {
+        let kinds = await WidgetGuideStore.fetchAddedWidgetKinds()
+        addedKinds = kinds
+        loadingStatus = false
+        if !kinds.isEmpty {
+            WidgetGuideStore.markSeen()
+        }
+    }
+
+    private func guideStep(index: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(index)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 18, height: 18)
+                .background(Color.accentColor, in: Circle())
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+        }
+    }
+}
+
+// MARK: - 单个小组件半屏编辑抽屉（选图后丝滑展开为全屏裁切，裁切完缩回半屏）
+
+private struct WidgetStyleEditorView: View {
+    let kind: WtsWidgetKind
+    let onChanged: () -> Void
+
+    private static let compactDetent: PresentationDetent = .fraction(0.68)
+
+    @State private var style: WidgetCustomStyle
+    @State private var previewImage: UIImage?
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var pendingCropImage: UIImage?
+    @State private var customColor: Color
+    @State private var savingPhoto = false
+    @State private var sheetDetent: PresentationDetent = Self.compactDetent
+
+    private struct ColorPreset: Identifiable {
+        let id: String
+        let name: String
+        let hex: String?
+        let swatch: Color
+    }
+
+    private let presets: [ColorPreset] = [
+        .init(id: "default", name: "默认", hex: nil, swatch: .clear),
+        .init(id: "white", name: "纯白", hex: "#FFFFFF", swatch: .white),
+        .init(id: "black", name: "纯黑", hex: "#111827", swatch: Color(red: 17/255, green: 24/255, blue: 39/255)),
+        .init(id: "light_gray", name: "浅灰", hex: "#E5E7EB", swatch: Color(red: 229/255, green: 231/255, blue: 235/255)),
+        .init(id: "dark_gray", name: "深灰", hex: "#374151", swatch: Color(red: 55/255, green: 65/255, blue: 81/255)),
+        .init(id: "warm_yellow", name: "暖黄", hex: "#FEF08A", swatch: Color(red: 254/255, green: 240/255, blue: 138/255)),
+        .init(id: "campus_blue", name: "校园蓝", hex: "#2563EB", swatch: Color(red: 37/255, green: 99/255, blue: 235/255))
+    ]
+
+    init(kind: WtsWidgetKind, onChanged: @escaping () -> Void) {
+        self.kind = kind
+        self.onChanged = onChanged
+        let current = WidgetStyleStore.style(for: kind)
+        _style = State(initialValue: current)
+        _previewImage = State(initialValue: WidgetStyleStore.backgroundImage(for: kind))
+        _customColor = State(initialValue: WidgetStyleStore.color(fromHex: current.textColorHex) ?? .white)
+    }
+
+    private var isWide: Bool {
+        kind == .kcbMedium || kind == .showerMulti
+    }
+
+    private var isCropping: Bool {
+        pendingCropImage != nil
+    }
+
+    var body: some View {
+        ZStack {
+            if let source = pendingCropImage {
+                WidgetImageCropperView(
+                    image: source,
+                    aspectRatio: isWide ? 2.12 : 1.0,
+                    outputSize: isWide ? CGSize(width: 720, height: 340) : CGSize(width: 540, height: 540),
+                    title: "裁切背景（\(kind.sizeLabel)）",
+                    onCancel: {
+                        exitCropMode()
+                    },
+                    onConfirm: { cropped in
+                        if WidgetStyleStore.saveBackgroundUIImage(cropped, for: kind) {
+                            reloadState()
+                            AppToastCenter.shared.show("背景已更新，桌面小组件将自动刷新")
+                        } else {
+                            AppToastCenter.shared.show("保存背景失败，请重试")
+                        }
+                        exitCropMode()
+                    }
+                )
+                .transition(.opacity)
+            } else {
+                editorSheetContent
+                    .transition(.opacity)
+            }
+        }
+        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: isCropping)
+        .presentationDetents([Self.compactDetent, .large], selection: $sheetDetent)
+        .presentationDragIndicator(isCropping ? .hidden : .visible)
+        .interactiveDismissDisabled(isCropping)
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            savingPhoto = true
+            Task {
+                defer {
+                    savingPhoto = false
+                    selectedPhoto = nil
+                }
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let raw = UIImage(data: data) {
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                        sheetDetent = .large
+                        pendingCropImage = raw
+                    }
+                } else {
+                    AppToastCenter.shared.show("图片读取失败，请重试")
+                }
+            }
+        }
+    }
+
+    private func exitCropMode() {
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+            pendingCropImage = nil
+            sheetDetent = Self.compactDetent
+        }
+    }
+
+    private var editorSheetContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                // 标题
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(kind.displayName)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(.primary)
+                    Text("\(kind.sizeLabel) · \(kind.subtitle)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.top, 18)
+
+                // 预览卡片
+                HStack {
+                    Spacer()
+                    previewCard
+                        .frame(width: isWide ? 284 : 148, height: 148)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+                    Spacer()
+                }
+                .padding(.vertical, 2)
+
+                // 背景图片操作行
+                HStack(spacing: 10) {
+                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                        HStack(spacing: 6) {
+                            if savingPhoto {
+                                ProgressView()
+                                    .tint(.white)
+                                    .scaleEffect(0.85)
+                            } else {
+                                Image(systemName: "photo.on.rectangle")
+                                    .font(.system(size: 14, weight: .semibold))
+                            }
+                            Text("更换自定义背景")
+                                .font(.system(size: 15, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .disabled(savingPhoto)
+
+                    if style.hasCustomBackground {
+                        Button {
+                            WidgetStyleStore.clearBackground(for: kind)
+                            reloadState()
+                            AppToastCenter.shared.show("已恢复默认背景")
+                        } label: {
+                            Text("重置背景")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.red)
+                                .padding(.horizontal, 14)
+                                .frame(height: 44)
+                                .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // 文字颜色选择
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("文字颜色")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        ColorPicker("", selection: $customColor, supportsOpacity: false)
+                            .labelsHidden()
+                            .onChange(of: customColor) { _, newColor in
+                                if let hex = WidgetStyleStore.hex(from: newColor) {
+                                    WidgetStyleStore.setTextColorHex(hex, for: kind)
+                                    reloadState()
+                                }
+                            }
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(presets) { preset in
+                                let selected = (style.textColorHex == preset.hex)
+                                Button {
+                                    WidgetStyleStore.setTextColorHex(preset.hex, for: kind)
+                                    reloadState()
+                                } label: {
+                                    VStack(spacing: 5) {
+                                        ZStack {
+                                            if preset.hex == nil {
+                                                Circle()
+                                                    .fill(
+                                                        AngularGradient(
+                                                            colors: [.white, .gray, .black, .white],
+                                                            center: .center
+                                                        )
+                                                    )
+                                                    .frame(width: 28, height: 28)
+                                            } else {
+                                                Circle()
+                                                    .fill(preset.swatch)
+                                                    .frame(width: 28, height: 28)
+                                            }
+                                            Circle()
+                                                .strokeBorder(
+                                                    selected ? Color.accentColor : Color.secondary.opacity(0.3),
+                                                    lineWidth: selected ? 2.5 : 1
+                                                )
+                                                .frame(width: 34, height: 34)
+                                        }
+                                        Text(preset.name)
+                                            .font(.caption2)
+                                            .foregroundStyle(selected ? Color.accentColor : .secondary)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+
+                    Text("更换自定义背景后，如果文字看不清，可在此调整文字颜色。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if style.isCustomized {
+                    Divider()
+                    Button(role: .destructive) {
+                        WidgetStyleStore.reset(for: kind)
+                        reloadState()
+                        AppToastCenter.shared.show("已恢复默认样式")
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("恢复默认样式")
+                                .font(.system(size: 14, weight: .medium))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 22)
+        }
+    }
+
+    private func reloadState() {
+        style = WidgetStyleStore.style(for: kind)
+        previewImage = WidgetStyleStore.backgroundImage(for: kind)
+        if let c = WidgetStyleStore.color(fromHex: style.textColorHex) {
+            customColor = c
+        }
+        onChanged()
+    }
+
+    @ViewBuilder
+    private var previewCard: some View {
+        let textOverride = WidgetStyleStore.color(fromHex: style.textColorHex)
+        ZStack {
+            if let img = previewImage {
+                GeometryReader { geo in
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
+            } else {
+                defaultBackground
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: kind.symbol)
+                        .font(.system(size: 12, weight: .bold))
+                    Text(kind.displayName)
+                        .font(.system(size: 12, weight: .bold))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                Spacer(minLength: 0)
+                Text(sampleHeadline)
+                    .font(.system(size: isWide ? 20 : 22, weight: .bold, design: .rounded))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                Text(sampleSubtitle)
+                    .font(.system(size: 11, weight: .medium))
+                    .opacity(0.78)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(textOverride ?? defaultTextColor)
+            .padding(14)
+        }
+    }
+
+    private var defaultTextColor: Color {
+        switch kind {
+        case .kcbSmall, .kcbMedium: return .white
+        default: return .primary
+        }
+    }
+
+    @ViewBuilder
+    private var defaultBackground: some View {
+        switch kind {
+        case .kcbSmall, .kcbMedium:
+            LinearGradient(
+                colors: [
+                    Color(red: 0.62, green: 0.78, blue: 0.92),
+                    Color(red: 0.24, green: 0.42, blue: 0.65)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        case .electricity:
+            LinearGradient(
+                colors: [Color(red: 1.0, green: 0.97, blue: 0.94), Color(red: 1.0, green: 0.94, blue: 0.88)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .showerCompact, .showerMulti:
+            LinearGradient(
+                colors: [Color(red: 0.95, green: 0.97, blue: 1.0), Color(red: 0.92, green: 0.95, blue: 0.99)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .pddParcel:
+            LinearGradient(
+                colors: [Color(red: 1.0, green: 0.97, blue: 0.96), Color.white],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+    }
+
+    private var sampleHeadline: String {
+        switch kind {
+        case .kcbSmall, .kcbMedium: return "计算机科学"
+        case .electricity: return "56.44 度"
+        case .showerCompact, .showerMulti: return "¥ 1.80"
+        case .pddParcel: return "身份码 · 快递"
+        }
+    }
+
+    private var sampleSubtitle: String {
+        switch kind {
+        case .kcbSmall: return "1-2 节 · 东 101"
+        case .kcbMedium: return "第 1/20 周"
+        case .electricity: return "宿舍 1-101"
+        case .showerCompact, .showerMulti: return "101 房 · 空闲"
+        case .pddParcel: return "一键跳转拼多多取件"
+        }
+    }
+}
+
+// MARK: - 小组件背景原生 UIScrollView 交互裁切页（支持双指中心缩放与惯性拖动）
+
+private final class WidgetCropperController {
+    var captureAction: (() -> UIImage?)?
+}
+
+private struct WidgetScrollCropCanvas: UIViewRepresentable {
+    let image: UIImage
+    let cropSize: CGSize
+    let outputSize: CGSize
+    let controller: WidgetCropperController
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(image: image, outputSize: outputSize)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let container = PassThroughCropContainer()
+        container.backgroundColor = .clear
+        container.clipsToBounds = true
+
+        let scrollView = UIScrollView()
+        scrollView.delegate = context.coordinator
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.bouncesZoom = true
+        scrollView.bounces = true
+        scrollView.decelerationRate = .fast
+        scrollView.clipsToBounds = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+
+        let imageView = UIImageView(image: image)
+        imageView.contentMode = .scaleToFill
+        imageView.frame = CGRect(origin: .zero, size: image.size)
+        scrollView.addSubview(imageView)
+
+        container.scrollView = scrollView
+        container.cropSize = cropSize
+        container.onLayoutCropSize = { [weak coordinator = context.coordinator] size in
+            coordinator?.configureInitialZoom(for: size)
+        }
+        container.addSubview(scrollView)
+
+        context.coordinator.scrollView = scrollView
+        context.coordinator.imageView = imageView
+
+        controller.captureAction = { [weak coordinator = context.coordinator] in
+            coordinator?.renderCroppedImage()
+        }
+
+        return container
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        guard let container = uiView as? PassThroughCropContainer else { return }
+        container.cropSize = cropSize
+        container.setNeedsLayout()
+        container.layoutIfNeeded()
+    }
+
+    /// 把整个裁切页空白区域的双指缩放与拖动都转发给居中的 UIScrollView，体验和系统相册一致
+    final class PassThroughCropContainer: UIView {
+        weak var scrollView: UIScrollView?
+        var cropSize: CGSize = .zero
+        var onLayoutCropSize: ((CGSize) -> Void)?
+
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            scrollView ?? super.hitTest(point, with: event)
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let sv = scrollView,
+                  bounds.width > 0, bounds.height > 0,
+                  cropSize.width > 0, cropSize.height > 0 else { return }
+            let targetFrame = CGRect(
+                x: (bounds.width - cropSize.width) / 2,
+                y: (bounds.height - cropSize.height) / 2,
+                width: cropSize.width,
+                height: cropSize.height
+            )
+            if sv.frame != targetFrame {
+                sv.frame = targetFrame
+                onLayoutCropSize?(cropSize)
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        let image: UIImage
+        let outputSize: CGSize
+        weak var scrollView: UIScrollView?
+        weak var imageView: UIImageView?
+        private var configuredForSize: CGSize = .zero
+
+        init(image: UIImage, outputSize: CGSize) {
+            self.image = image
+            self.outputSize = outputSize
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+            imageView
+        }
+
+        func configureInitialZoom(for cropSize: CGSize) {
+            guard let scrollView, let imageView else { return }
+            guard cropSize.width > 10, cropSize.height > 10 else { return }
+            if abs(configuredForSize.width - cropSize.width) < 1,
+               abs(configuredForSize.height - cropSize.height) < 1 {
+                return
+            }
+            configuredForSize = cropSize
+
+            let imgW = max(image.size.width, 1)
+            let imgH = max(image.size.height, 1)
+            let minScale = max(cropSize.width / imgW, cropSize.height / imgH)
+
+            // 重置 transform 与缩放状态后再设 bounds/center，避免 UIKit 在非单位矩阵下修改 frame 导致视图不可见
+            scrollView.minimumZoomScale = 1.0
+            scrollView.maximumZoomScale = 1.0
+            scrollView.zoomScale = 1.0
+            imageView.transform = .identity
+            imageView.bounds = CGRect(x: 0, y: 0, width: imgW, height: imgH)
+            imageView.center = CGPoint(x: imgW / 2, y: imgH / 2)
+            scrollView.contentSize = CGSize(width: imgW, height: imgH)
+
+            scrollView.minimumZoomScale = minScale
+            scrollView.maximumZoomScale = minScale * 5.0
+            scrollView.zoomScale = minScale
+
+            let contentW = imgW * minScale
+            let contentH = imgH * minScale
+            let offsetX = max(0, (contentW - cropSize.width) / 2)
+            let offsetY = max(0, (contentH - cropSize.height) / 2)
+            scrollView.contentOffset = CGPoint(x: offsetX, y: offsetY)
+        }
+
+        func renderCroppedImage() -> UIImage? {
+            guard let scrollView else { return nil }
+            let zoom = max(scrollView.zoomScale, 0.0001)
+            let visibleX = scrollView.contentOffset.x / zoom
+            let visibleY = scrollView.contentOffset.y / zoom
+            let visibleW = scrollView.bounds.width / zoom
+            let visibleH = scrollView.bounds.height / zoom
+
+            let scaleX = outputSize.width / max(visibleW, 1)
+            let scaleY = outputSize.height / max(visibleH, 1)
+            let drawRect = CGRect(
+                x: -visibleX * scaleX,
+                y: -visibleY * scaleY,
+                width: image.size.width * scaleX,
+                height: image.size.height * scaleY
+            )
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: outputSize, format: format).image { _ in
+                image.draw(in: drawRect)
+            }
+        }
+    }
+}
+
+private struct WidgetImageCropperView: View {
+    let image: UIImage
+    let aspectRatio: CGFloat
+    let outputSize: CGSize
+    let title: String
+    let onCancel: () -> Void
+    let onConfirm: (UIImage) -> Void
+
+    @State private var controller = WidgetCropperController()
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            GeometryReader { geo in
+                let maxW = max(160, geo.size.width - 44)
+                let maxH = max(160, geo.size.height - 220)
+                let cropW = min(maxW, maxH * aspectRatio)
+                let cropH = cropW / aspectRatio
+                let cropSize = CGSize(width: cropW, height: cropH)
+
+                ZStack {
+                    WidgetScrollCropCanvas(
+                        image: image,
+                        cropSize: cropSize,
+                        outputSize: outputSize,
+                        controller: controller
+                    )
+                    .frame(width: geo.size.width, height: geo.size.height)
+
+                    // 裁切框外部暗遮罩（严格居中于屏幕）
+                    Rectangle()
+                        .fill(Color.black.opacity(0.62))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .frame(width: cropW, height: cropH)
+                                .blendMode(.destinationOut)
+                        }
+                        .compositingGroup()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .allowsHitTesting(false)
+
+                    // 裁切框描边
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.92), lineWidth: 1.5)
+                        .frame(width: cropW, height: cropH)
+                        .allowsHitTesting(false)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+
+            VStack {
+                HStack {
+                    Button("取消") { onCancel() }
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Button("使用") {
+                        if let cropped = controller.captureAction?() {
+                            onConfirm(cropped)
+                        }
+                    }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.accentColor)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 14)
+
+                Spacer()
+
+                Text("双指缩放并拖动图片，调整小组件显示区域")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.75))
+                    .padding(.bottom, 28)
+            }
+        }
+    }
+}
+
+// MARK: - 首次小组件引导半屏抽屉
+
+struct WidgetGuideSheet: View {
+    let onGoAdd: () -> Void
+    let onNeverRemind: () -> Void
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("小组件或许能让你的生活更方便！")
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 22)
+                .padding(.horizontal, 20)
+
+            // 三个脱敏占位小组件预览：宿舍电费 / 今日课表(小) / 洗刷刷(小)
+            HStack(spacing: 10) {
+                electricityPreview
+                    .rotationEffect(.degrees(-4))
+                    .offset(y: 6)
+                coursePreview
+                    .scaleEffect(1.06)
+                    .zIndex(1)
+                showerPreview
+                    .rotationEffect(.degrees(4))
+                    .offset(y: 6)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+
+            Spacer(minLength: 4)
+
+            VStack(spacing: 10) {
+                Button(action: onGoAdd) {
+                    Text("去添加")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+
+                Button(action: onNeverRemind) {
+                    Text("不再提示")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 14)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var electricityPreview: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color.orange.opacity(0.18))
+                        .frame(width: 16, height: 16)
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.orange)
+                }
+                Text("宿舍电费")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.black)
+                Spacer(minLength: 0)
+            }
+            Text("宿舍 1-101")
+                .font(.system(size: 8, weight: .medium))
+                .foregroundStyle(.gray)
+            Spacer(minLength: 0)
+            Text("56.44 度")
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .foregroundStyle(.black)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, alignment: .center)
+            Spacer(minLength: 0)
+            HStack {
+                Text("-0.82度")
+                    .font(.system(size: 7.5, weight: .semibold))
+                    .foregroundStyle(.orange)
+                Spacer()
+                Text("12/15")
+                    .font(.system(size: 7.5))
+                    .foregroundStyle(.gray)
+            }
+        }
+        .padding(9)
+        .frame(width: 104, height: 104)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 1.0, green: 0.98, blue: 0.94), Color(red: 1.0, green: 0.94, blue: 0.88)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .shadow(color: .black.opacity(0.10), radius: 8, y: 4)
+    }
+
+    private var coursePreview: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 3) {
+                Text("12月15日")
+                    .font(.system(size: 8.5, weight: .semibold))
+                Text("周二")
+                    .font(.system(size: 8.5))
+                    .opacity(0.75)
+                Spacer(minLength: 0)
+                Text("明天")
+                    .font(.system(size: 7, weight: .semibold))
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(Color.white.opacity(0.28)))
+            }
+            Spacer(minLength: 2)
+            Text("1-2 节")
+                .font(.system(size: 9, weight: .semibold))
+                .opacity(0.78)
+            Text("计算机科学")
+                .font(.system(size: 12, weight: .bold))
+                .lineLimit(2)
+            Text("东 101")
+                .font(.system(size: 8))
+                .opacity(0.78)
+            Spacer(minLength: 2)
+            Text("还有 2 堂课")
+                .font(.system(size: 7.5))
+                .opacity(0.65)
+        }
+        .foregroundStyle(.white)
+        .padding(10)
+        .frame(width: 112, height: 112)
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(red: 0.62, green: 0.78, blue: 0.92),
+                    Color(red: 0.44, green: 0.62, blue: 0.84),
+                    Color(red: 0.16, green: 0.32, blue: 0.52)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            ),
+            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+        )
+        .shadow(color: .black.opacity(0.18), radius: 10, y: 5)
+    }
+
+    private var showerPreview: some View {
+        let blue = Color(red: 31/255, green: 106/255, blue: 242/255)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(Color(red: 34/255, green: 197/255, blue: 94/255))
+                    .frame(width: 5, height: 5)
+                Text("101 房")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.black)
+                Spacer(minLength: 0)
+                Text("空闲")
+                    .font(.system(size: 7, weight: .semibold))
+                    .foregroundStyle(Color(red: 34/255, green: 197/255, blue: 94/255))
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Color.green.opacity(0.14), in: Capsule())
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("上次消费")
+                    .font(.system(size: 7))
+                    .foregroundStyle(.gray)
+                Text("¥ 1.80")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(.black)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.black.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+            HStack(spacing: 3) {
+                Image(systemName: "power")
+                    .font(.system(size: 8.5, weight: .bold))
+                Text("开阀")
+                    .font(.system(size: 8.5, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 22)
+            .background(blue, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .padding(9)
+        .frame(width: 104, height: 104)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.96, green: 0.98, blue: 1.0), Color(red: 0.92, green: 0.95, blue: 0.99)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .shadow(color: .black.opacity(0.10), radius: 8, y: 4)
     }
 }

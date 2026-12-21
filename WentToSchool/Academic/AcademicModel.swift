@@ -289,6 +289,7 @@ final class AppModel: ObservableObject {
         let snapshot = CourseWidgetSnapshot(
             firstMonday: timetable.firstMonday.timeIntervalSince1970,
             mode: widgetMode,
+            totalWeeks: timetable.totalWeeks,
             slots: timetable.slots.map {
                 CourseWidgetSlot(name: $0.name, room: $0.room, teacher: $0.teacher,
                                  day: $0.day, startPeriod: $0.startPeriod,

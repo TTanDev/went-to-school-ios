@@ -86,6 +86,9 @@ struct ElectricityWidgetView: View {
 
     private var snap: ElectricityWidgetSnapshot { entry.snapshot }
     private var accent: Color { .orange }
+    private var customText: Color? { WidgetStyleStore.textColor(for: .electricity) }
+    private var primaryText: Color { customText ?? .primary }
+    private var secondaryText: Color { customText?.opacity(0.78) ?? .secondary }
 
     private var bgGradient: LinearGradient {
         if scheme == .dark {
@@ -122,20 +125,20 @@ struct ElectricityWidgetView: View {
                 Spacer(minLength: 0)
                 Text("请切换至免登录查询模式以使用电费小组件")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             } else if snap.roomNo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Spacer(minLength: 0)
                 Text("请先在 App 内设置宿舍号（如 1-101）")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             } else {
                 Text("宿舍 \(snap.roomNo)")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                     .lineLimit(1)
 
                 Spacer(minLength: 0)
@@ -153,13 +156,13 @@ struct ElectricityWidgetView: View {
                     if snap.remainingText != nil {
                         Text(snap.deltaText ?? "±0.00度")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(accent)
+                            .foregroundStyle(customText ?? accent)
                     }
                     Spacer(minLength: 0)
                     if let ts = snap.updatedAt {
                         Text(timeLabel(ts))
                             .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(secondaryText)
                     } else if let err = snap.errorMessage {
                         Text(err)
                             .font(.system(size: 10))
@@ -169,9 +172,12 @@ struct ElectricityWidgetView: View {
                 }
             }
         }
+        .foregroundStyle(primaryText)
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(for: .widget) { bgGradient }
+        .containerBackground(for: .widget) {
+            WidgetCustomBackgroundView(kind: .electricity) { bgGradient }
+        }
         .widgetURL(URL(string: "wenttoschool-widget://life#electricity"))
     }
 

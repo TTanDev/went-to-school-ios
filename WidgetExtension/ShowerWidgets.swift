@@ -148,6 +148,11 @@ private struct WtsShowerWidgetView: View {
     private var tab: Int { isWide ? min(2, max(0, entry.selection.tab)) : 0 }
     private var accentBlue: Color { Color(red: 31/255, green: 106/255, blue: 242/255) }
 
+    private var widgetKind: WtsWidgetKind { isWide ? .showerMulti : .showerCompact }
+    private var customText: Color? { WidgetStyleStore.textColor(for: widgetKind) }
+    private var primaryText: Color { customText ?? .primary }
+    private var secondaryText: Color { customText?.opacity(0.78) ?? .secondary }
+
     private var cardSurface: Color {
         scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.045)
     }
@@ -216,7 +221,10 @@ private struct WtsShowerWidgetView: View {
                 compactBody
             }
         }
-        .containerBackground(for: .widget) { bgGradient }
+        .foregroundStyle(primaryText)
+        .containerBackground(for: .widget) {
+            WidgetCustomBackgroundView(kind: widgetKind) { bgGradient }
+        }
     }
 
     private var unauthenticatedView: some View {
@@ -228,7 +236,7 @@ private struct WtsShowerWidgetView: View {
                 .font(.system(size: 14, weight: .bold))
             Text("打开 App 登录趣智校园")
                 .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(secondaryText)
                 .multilineTextAlignment(.center)
         }
         .padding(14)
@@ -257,7 +265,7 @@ private struct WtsShowerWidgetView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(device != nil ? "上次消费" : snap.balanceTitle)
                     .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                 Text(lastConsumeText)
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .monospacedDigit()
@@ -336,7 +344,7 @@ private struct WtsShowerWidgetView: View {
                 VStack(alignment: .center, spacing: 4) {
                     Text(device?.detail.isEmpty == false ? "\(device!.detail) · 上次消费" : (device != nil ? "上次消费" : snap.balanceTitle))
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(secondaryText)
                         .lineLimit(1)
                     Text(lastConsumeText)
                         .font(.system(size: 28, weight: .bold, design: .rounded))
@@ -364,13 +372,13 @@ private struct WtsShowerWidgetView: View {
                 Spacer()
                 Text(WidgetDisplayPolicy.syncedAgo(snap.date, now: entry.date))
                     .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
             }
 
             VStack(alignment: .center, spacing: 4) {
                 Text(snap.balanceTitle.isEmpty ? "趣智校园余额" : snap.balanceTitle)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                 Text(snap.balance.isEmpty ? "¥ —" : snap.balance)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .monospacedDigit()
@@ -379,7 +387,7 @@ private struct WtsShowerWidgetView: View {
                 HStack(spacing: 3) {
                     Text("点击查看洗刷刷详情")
                         .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(secondaryText)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(accentBlue)
@@ -401,7 +409,7 @@ private struct WtsShowerWidgetView: View {
                 Spacer()
                 Text("暂无消费记录")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                     .frame(maxWidth: .infinity, alignment: .center)
                 Spacer()
             } else {
@@ -415,7 +423,7 @@ private struct WtsShowerWidgetView: View {
                                     .truncationMode(.head)
                                 Text(String(bill.time.prefix(16)))
                                     .font(.system(size: 9))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(secondaryText)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 4)
@@ -563,6 +571,7 @@ private struct PddParcelWidgetView: View {
 
     private let pddRed = Color(red: 224 / 255, green: 46 / 255, blue: 36 / 255)
     private let parcelOrange = Color(red: 249 / 255, green: 115 / 255, blue: 22 / 255)
+    private var primaryText: Color { WidgetStyleStore.textColor(for: .pddParcel) ?? .primary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -572,7 +581,7 @@ private struct PddParcelWidgetView: View {
                     .frame(width: 7, height: 7)
                 Text("拼多多取件")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(primaryText)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -592,7 +601,9 @@ private struct PddParcelWidgetView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(for: .widget) { bgGradient }
+        .containerBackground(for: .widget) {
+            WidgetCustomBackgroundView(kind: .pddParcel) { bgGradient }
+        }
     }
 
     private func tile(symbol: String, title: String, accent: Color) -> some View {
@@ -607,7 +618,7 @@ private struct PddParcelWidgetView: View {
             }
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(primaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -676,6 +687,7 @@ struct ShowerLiveActivityWidget: Widget {
 @main struct WentToSchoolWidgets: WidgetBundle {
     var body: some Widget {
         KcbWidget()
+        KcbMediumWidget()
         ElectricityWidget()
         ShowerCompactWidget()
         ShowerMultiWidget()
