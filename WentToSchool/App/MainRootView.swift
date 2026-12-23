@@ -31,6 +31,7 @@ struct MainRootView: View {
     @ObservedObject private var widgets = WidgetBridge.shared
     @ObservedObject private var updateMonitor = AppUpdateMonitor.shared
     @ObservedObject private var appToasts = AppToastCenter.shared
+    @ObservedObject private var birthdayCenter = BirthdayPromptCenter.shared
 
     @State private var handlingNotification = false
     @State private var handlingWidget = false
@@ -152,6 +153,16 @@ struct MainRootView: View {
         }
         .overlay { flowDialogs }
         .modifier(ShowerDialogsModifier(flow: flow))
+        .overlay {
+            if birthdayCenter.isPresented {
+                BirthdayGreetingModal(
+                    salutation: birthdayCenter.salutation,
+                    onDismiss: { birthdayCenter.dismiss() }
+                )
+                .transition(.opacity)
+                .zIndex(90)
+            }
+        }
         .overlay { toastLayer }
         .alert(
             "趣智校园登录已失效",
@@ -206,6 +217,17 @@ struct MainRootView: View {
         .onChange(of: widgets.destinationRevision) { _, _ in
             consumeAppDestination()
         }
+        .onAppear {
+            checkBirthdayAfterDelay()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                checkBirthdayAfterDelay()
+            }
+        }
+        .onChange(of: academic.timetable?.updatedAt) { _, _ in
+            checkBirthdayAfterDelay(delayMs: 650)
+        }
         .modifier(ShowerLifecycleModifier(
             session: session,
             flow: flow,
@@ -226,6 +248,15 @@ struct MainRootView: View {
             openActiveShowerFromLiveActivity: openActiveShowerFromLiveActivity,
             setMinimized: { showerMinimized = $0 }
         ))
+    }
+
+    private func checkBirthdayAfterDelay(delayMs: Int = 350) {
+        guard let tt = academic.timetable else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            if flow.activeOrder != nil && !showerMinimized { return }
+            birthdayCenter.checkIfBirthday(timetable: tt)
+        }
     }
 
     // MARK: - 小组件引导检查

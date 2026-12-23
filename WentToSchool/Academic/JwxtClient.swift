@@ -9,6 +9,9 @@ struct JwxtResult {
     let xn: String
     let xq: String
     let slots: [ClassSlot]
+    let enrollmentDate: String?
+    let gender: String?
+    let birthday: String?
 }
 
 enum JwxtError: LocalizedError {
@@ -135,13 +138,43 @@ final class JwxtClient {
                       startPeriod: c.startPeriod, endPeriod: c.endPeriod, weeks: c.weeks)
         }
 
+        let baseInfo = await fetchStudentBaseInfoWithActiveSession()
+
         return JwxtResult(
             studentNo: parsed.studentNo ?? username,
             studentName: parsed.studentName ?? "",
             className: parsed.className ?? "",
             term: pick("_xnxqDesc", in: main) ?? "",
-            xn: xn, xq: xq, slots: slots
+            xn: xn, xq: xq, slots: slots,
+            enrollmentDate: baseInfo.enrollmentDate,
+            gender: baseInfo.gender,
+            birthday: baseInfo.birthday
         )
+    }
+
+    /// 复用当前教务 Cookie 拉取学籍基本信息（入学时间 / 性别 / 出生日期），异常时静默兜底不影响课表同步
+    private func fetchStudentBaseInfoWithActiveSession() async -> (enrollmentDate: String?, gender: String?, birthday: String?) {
+        do {
+            let data = try await send(
+                "POST",
+                "/STU_BaseInfoAction.do?hidOption=InitData&menucode_current=",
+                body: nil,
+                referer: "\(Self.baseURL)/student/stu.xsxj.xjda.jbxx.html",
+                xhr: true
+            )
+            let xml = JwxtGradesParser.decodeHTML(data)
+            let bd = capture(#"<bdtime>([^<]*)</bdtime>"#, xml)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let xb = capture(#"<xb>([^<]*)</xb>"#, xml)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let csrq = capture(#"<csrq>([^<]*)</csrq>"#, xml)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (
+                bd?.isEmpty == false ? bd : nil,
+                xb?.isEmpty == false ? xb : nil,
+                csrq?.isEmpty == false ? csrq : nil
+            )
+        } catch {
+            AppLog.shared.w("学籍基本信息拉取跳过", error.localizedDescription)
+            return (nil, nil, nil)
+        }
     }
 
     /// 抓取入学以来全部学业成绩（复用会话；会话失效自动重登一次）

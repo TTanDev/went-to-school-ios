@@ -448,6 +448,11 @@ final class ShowerFlow: ObservableObject {
                 errorKind = .other
                 errorMessage = msg
             }
+
+        case let .unconfirmed(msg):
+            mqtt.disconnect()
+            errorKind = .other
+            errorMessage = msg
         }
     }
 
@@ -1380,6 +1385,15 @@ final class ShowerFlow: ObservableObject {
             guard !controlGate.isBusy, activeOrder?.snCode == order.snCode,
                   deviceRevisions[order.snCode, default: 0] == revision else { return }
             if let ended = status.ended {
+                if ended.replacingOrderOwner == nil && !expected.isEmpty,
+                   await SettlementEngine.isOrderStillUnsettledPreDeduct(orderNo: expected, snCode: order.snCode, project: project) {
+                    guard workScope.isCurrent, !controlGate.isBusy, activeOrder?.snCode == order.snCode,
+                          deviceRevisions[order.snCode, default: 0] == revision else { return }
+                    AppLog.shared.w("回前台对齐：\(order.snCode) 查询空闲但订单仍处于未结算预扣态，暂不判自动关闭")
+                    return
+                }
+                guard workScope.isCurrent, !controlGate.isBusy, activeOrder?.snCode == order.snCode,
+                      deviceRevisions[order.snCode, default: 0] == revision else { return }
                 AppLog.shared.i("回前台对齐：原订单已结束，退出使用页")
                 let elapsed = order.elapsedSeconds
                 var endedOrder = order
@@ -1666,13 +1680,26 @@ final class ShowerFlow: ObservableObject {
               workScope.isCurrent,
               let record = ActiveOrderStore.find(target.snCode),
               target.matches(accountKey: AppNotifications.accountKey, record: record,
-                             startedAt: Prefs.startedAt(target.snCode)),
-              target.matchesServerOrder(record: record, orderNo: response.ownedOrderNo(snCode: target.snCode),
-                                        isOwner: response.data?.isOwner) else {
+                             startedAt: Prefs.startedAt(target.snCode)) else {
             toast = "无法确认原订单，请在首页检查"
             return false
         }
-        return true
+        if target.matchesServerOrder(record: record, orderNo: response.ownedOrderNo(snCode: target.snCode),
+                                     isOwner: response.data?.isOwner) {
+            return true
+        }
+        let expectedOrderNo = target.orderNo.isEmpty ? record.orderNo : target.orderNo
+        if response.deviceInUse == false, !expectedOrderNo.isEmpty,
+           await SettlementEngine.probeUnsettledPreDeduct(orderNo: expectedOrderNo, snCode: target.snCode, project: project) == .unsettled,
+           workScope.isCurrent,
+           let latest = ActiveOrderStore.find(target.snCode),
+           target.matches(accountKey: AppNotifications.accountKey, record: latest,
+                          startedAt: Prefs.startedAt(target.snCode)) {
+            AppLog.shared.w("通知核对：\(target.snCode) 查询空闲但原订单仍处于未结算预扣态，继续放行关阀")
+            return true
+        }
+        toast = "无法确认原订单，请在首页检查"
+        return false
     }
 
     // MARK: - 订单监控
@@ -1744,7 +1771,13 @@ final class ShowerFlow: ObservableObject {
                   workScope.isCurrent else { continue }
 
             let status = await CloudShower.orderPresence(snCode: snCode, orderNo: watched.orderNo, project: project)
-            guard let ended = status.ended, !controlGate.isBusy, workScope.isCurrent,
+            guard let ended = status.ended else { continue }
+            if ended.replacingOrderOwner == nil && !watched.orderNo.isEmpty,
+               await SettlementEngine.isOrderStillUnsettledPreDeduct(orderNo: watched.orderNo, snCode: snCode, project: project) {
+                AppLog.shared.w("订单监控：\(snCode) 查询空闲但订单仍处于未结算预扣态，暂不判自动关闭")
+                continue
+            }
+            guard !controlGate.isBusy, workScope.isCurrent,
                   watchTokens[snCode] == token, ActiveOrderStore.find(snCode) == watched,
                   Prefs.startedAt(snCode) == watchedStart else { continue }
             await finishExternally(snCode, project: project, replacingOrderOwner: ended.replacingOrderOwner)

@@ -1,5 +1,17 @@
 # Changelog (Developer)
 
+## v1.6.2 (build 15) - 2026-12-23
+- **3D Student Level Card & Custom Avatar Cutout**:
+  - Added JWXT `STU_BaseInfoAction.do?hidOption=InitData&menucode_current=` GBK/XML parser for `<bdtime>` (enrollment date), `<xb>` (gender), and `<csrq>` (birthday).
+  - Added 3D metallic `StudentLevelCardView` (Lv1 Silver / Lv2 Light Gold / Lv3 Deep Gold) in `MineView` (`Section header` to avoid `List` cell clipping) with `CMMotionManager` gyroscope 3D tilt, dynamic metallic sheen, semester week progress bar, and standalone 3D gender-matched avatars.
+  - Added Level-3 `StudentLevelCardSettingsView` (`我的 → 详细设置 → 外观与个性化 → 学生等级卡`) with visibility toggle, live 3D preview, custom static/animated GIF avatar hot-swap (`StudentCardAvatarStore` + `ImageIO` animated `UIImageView`), confirmation dialogs for reset/model-clear, freeform corner/edge drag cropper (`FreeformCropCanvas`), alpha-channel inspection, and on-device **MobileSAM CoreML** (`MobileSAMCutout.swift`, pure-Swift `Compression` ZIP extractor, OSS + GitHub fallback download, smart one-tap cutout + expandable fine-tune point prompts + frame-by-frame transparent GIF synthesis).
+- **Birthday Greeting Surprise Modal**: Added `BirthdayGreetingModal` + `BirthdayPromptCenter` with custom generated card background (`BirthdayCardBg`), per-`(studentNo, year)` read state, and automatic trigger on the student's birthday (including right after JWXT login).
+- **Mine Settings Search**: Added single-capsule horizontally expanding search bar (`mineHeaderBar`) in `MineView` with pre-mounted opaque overlay, staggered keyboard timing, history with move-to-top, fuzzy + exact blue character highlighting, 1.5s center-scroll highlight, and auto-expanding disclosure sections.
+- **About, History & Privacy**: Added「功能介绍」(GitHub Releases history capped at current version),「为 App 点颗星」, formal 4-section「隐私说明」, and converted Ecard「查询方式」to a standard pushed Level-3 view.
+- **Dark & Tinted App Icons**: Added `AppIcon-Dark.png` and `AppIcon-Tinted.png` to `AppIcon.appiconset/Contents.json`.
+- **Upstream `yehu-imei/linyu` (`v3.2.2`) Port**: Synced cloud water-meter stability fixes (`ShowerFlow` / `Quzhi` error handling and Bluetooth rate-order guards).
+- **Navigation Fix**: Fixed interactive pop back-button left-shift on Level-2 pages by keeping standard navigation bar layout.
+
 ## v1.6.1 (build 14) - 2026-12-21
 - **4×2 Medium Course Widget (`KcbMediumWidget`)**: Added `.systemMedium` timetable widget (`今日课表(中)`) in `CourseWidget.swift` & `WentToSchoolWidgets`, showing all courses of the day (up to 5) in equal-height frosted cards with 23:00 switch to tomorrow and centered `第 x/y 周` footer; renamed small course widget to `今日课表(小)` and persisted `totalWeeks` in `CourseWidgetSnapshot`.
 - **Widget Customization & Style Store**: Added `WtsWidgetKind`, `WidgetCustomStyle`, `WidgetStyleStore`, and `WidgetCustomBackgroundView` in `CourseWidgetSnapshot.swift` backed by App Group `group.com.hualala.wenttoschool/WidgetStyles/`, supporting per-widget compressed JPEG custom backgrounds and hex text color overrides across all 6 widgets (`CourseWidget.swift`, `ElectricityWidget.swift`, `ShowerWidgets.swift`).

@@ -13,6 +13,8 @@ struct EcardLoginView: View {
 
     /// 指定进入时落在哪个分页；为 nil 时沿用上次的选择（「查询方式」入口）
     let initialMode: EcardQueryMode?
+    /// 作为常规三级页 push 进导航栈时为 true，不套外层 NavigationStack 也不显示「取消」按钮
+    var embeddedInNavigation: Bool = false
 
     private enum Field { case user, password, room }
 
@@ -41,80 +43,13 @@ struct EcardLoginView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                if busy {
-                    JwxtLoginOrbitalView(
-                        statusText: loginSucceeded ? "登录成功" : stageMessages[min(stageIndex, stageMessages.count - 1)],
-                        subtitleText: loginSucceeded ? "即将返回宿舍电费" : "正在为你直连学校缴费一卡通",
-                        succeeded: loginSucceeded,
-                        theme: .ecard,
-                        centerSymbol: "bolt.fill",
-                        centerAccent: Color(red: 245 / 255, green: 158 / 255, blue: 11 / 255)
-                    )
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                } else {
-                    Form {
-                        Section {
-                            Picker("查询方式", selection: $mode) {
-                                Text("登录查询").tag(EcardQueryMode.login)
-                                Text("免登录").tag(EcardQueryMode.publicQuery)
-                            }
-                            .pickerStyle(.segmented)
-                            .onChange(of: mode) { _, newValue in
-                                // 切到「免登录」= 选择免登录方式；
-                                // 切到「登录查询」只有已登录时才切回登录查询，未登录时不动当前查询方式
-                                if newValue == .publicQuery {
-                                    ecard.setQueryMode(.publicQuery)
-                                } else if ecard.isLoggedIn {
-                                    ecard.setQueryMode(.login)
-                                }
-                                errorText = nil
-                                endpointText = nil
-                            }
-                        }
-
-                        if mode == .login {
-                            loginSections
-                        } else {
-                            publicSections
-                        }
-                    }
-                    .scrollDismissesKeyboard(.interactively)
-                    .transition(.opacity)
+        Group {
+            if embeddedInNavigation {
+                contentBody
+            } else {
+                NavigationStack {
+                    contentBody
                 }
-            }
-            .animation(.easeInOut(duration: 0.28), value: busy)
-            .navigationTitle(busy ? "" : "缴费一卡通")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !busy {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { dismiss() }
-                            .disabled(busy || ecard.loading)
-                    }
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button("完成") {
-                            focusedField = nil
-                            dismissKeyboard()
-                        }
-                    }
-                }
-            }
-            .sheet(isPresented: $showResetWeb) {
-                EcardResetPasswordWebSheet(url: EcardClient.resetPasswordURL)
-            }
-            .alert("退出缴费一卡通", isPresented: $showEcardLogout) {
-                Button("退出", role: .destructive) {
-                    ecard.logout()
-                    user = ""
-                    password = ""
-                    roomNo = ""
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("会同时清除本机保存的一卡通账号密码及宿舍电量缓存")
             }
         }
         .interactiveDismissDisabled(busy)
@@ -136,6 +71,86 @@ struct EcardLoginView: View {
                 now = Date()
                 try? await Task.sleep(for: .seconds(30))
             }
+        }
+    }
+
+    private var contentBody: some View {
+        ZStack {
+            if busy {
+                JwxtLoginOrbitalView(
+                    statusText: loginSucceeded ? "登录成功" : stageMessages[min(stageIndex, stageMessages.count - 1)],
+                    subtitleText: loginSucceeded ? "即将返回宿舍电费" : "正在为你直连学校缴费一卡通",
+                    succeeded: loginSucceeded,
+                    theme: .ecard,
+                    centerSymbol: "bolt.fill",
+                    centerAccent: Color(red: 245 / 255, green: 158 / 255, blue: 11 / 255)
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else {
+                Form {
+                    Section {
+                        Picker("查询方式", selection: $mode) {
+                            Text("登录查询").tag(EcardQueryMode.login)
+                            Text("免登录").tag(EcardQueryMode.publicQuery)
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: mode) { _, newValue in
+                            // 切到「免登录」= 选择免登录方式；
+                            // 切到「登录查询」只有已登录时才切回登录查询，未登录时不动当前查询方式
+                            if newValue == .publicQuery {
+                                ecard.setQueryMode(.publicQuery)
+                            } else if ecard.isLoggedIn {
+                                ecard.setQueryMode(.login)
+                            }
+                            errorText = nil
+                            endpointText = nil
+                        }
+                    }
+
+                    if mode == .login {
+                        loginSections
+                    } else {
+                        publicSections
+                    }
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.28), value: busy)
+        .navigationTitle(busy ? "" : "缴费一卡通")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(embeddedInNavigation && busy)
+        .toolbar {
+            if !busy {
+                if !embeddedInNavigation {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { dismiss() }
+                            .disabled(busy || ecard.loading)
+                    }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") {
+                        focusedField = nil
+                        dismissKeyboard()
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showResetWeb) {
+            EcardResetPasswordWebSheet(url: EcardClient.resetPasswordURL)
+        }
+        .alert("退出缴费一卡通", isPresented: $showEcardLogout) {
+            Button("退出", role: .destructive) {
+                ecard.logout()
+                user = ""
+                password = ""
+                roomNo = ""
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("会同时清除本机保存的一卡通账号密码及宿舍电量缓存")
         }
     }
 

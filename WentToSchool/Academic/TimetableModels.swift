@@ -104,6 +104,10 @@ struct Timetable: Codable {
     /// 老数据没有这两个键，Optional 会解码成 nil，不影响读取
     var xn: String? = nil
     var xq: String? = nil
+    /// 学籍基本信息（由 STU_BaseInfoAction.do 解析，老缓存自动解码为 nil）
+    var enrollmentDate: String? = nil
+    var gender: String? = nil
+    var birthday: String? = nil
 
     var totalWeeks: Int {
         let maxWeek = slots.compactMap { $0.weeks.max() }.max() ?? 16

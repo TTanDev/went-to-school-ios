@@ -135,6 +135,11 @@ enum Prefs {
         get { d.object(forKey: "trendEnabled") as? Bool ?? true }
         set { d.set(newValue, forKey: "trendEnabled") }
     }
+    /// 「显示学生等级卡」开关，默认开启
+    static var showStudentLevelCard: Bool {
+        get { d.object(forKey: "showStudentLevelCard") as? Bool ?? true }
+        set { d.set(newValue, forKey: "showStudentLevelCard") }
+    }
     /// 「打开时静默刷新 · 趣智校园余额」开关，默认开启
     static var silentRefreshBalance: Bool {
         get { d.object(forKey: "silentRefreshBalance") as? Bool ?? true }

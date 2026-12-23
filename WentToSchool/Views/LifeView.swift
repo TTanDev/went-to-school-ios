@@ -50,15 +50,6 @@ struct LifeView: View {
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
                 List {
-                    Section {
-                        Text("生活")
-                            .font(.largeTitle.bold())
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                    }
                     washSection
                     electricitySection
                     academicSection
@@ -75,7 +66,28 @@ struct LifeView: View {
             }
             .navigationTitle("生活")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Color.clear.frame(width: 1, height: 1)
+                }
+                if #available(iOS 26.0, *) {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Text("生活")
+                            .font(.system(size: 30, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .fixedSize()
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Text("生活")
+                            .font(.system(size: 30, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .fixedSize()
+                    }
+                }
+            }
             .navigationDestination(for: LifeRoute.self) { route in
                 switch route {
                 case .showerDevices:

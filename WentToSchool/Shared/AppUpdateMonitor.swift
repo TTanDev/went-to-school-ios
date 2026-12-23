@@ -1,5 +1,14 @@
 import Foundation
 
+struct ReleaseHistoryItem: Identifiable, Codable, Hashable {
+    let version: String
+    let dateText: String
+    let notes: String
+
+    var id: String { version }
+    var title: String { "上了个学 \(version) 主要更新" }
+}
+
 /// 前台静默检测 GitHub Releases 新版本：
 /// - 检测到新版本时仅弹窗提示一次（不强制更新、不自动下载），关闭后注销弹窗未读状态；
 /// - 只要当前版本仍低于最新版本，就在「我的」Tab 与「版本」入口持续保留小红点提示。
@@ -15,7 +24,7 @@ final class AppUpdateMonitor: ObservableObject {
     var hasUpdate: Bool { availableVersion != nil }
 
     var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.2"
     }
 
     private let defaults = UserDefaults.standard
@@ -23,7 +32,10 @@ final class AppUpdateMonitor: ObservableObject {
     private let keyCachedVersion = "wts_update_cached_version"
     private let keyCachedURL = "wts_update_cached_url"
     private let keyCachedNotes = "wts_update_cached_notes"
+    private let keyCachedHistory = "wts_release_history_cache_v1"
     private let minSilentInterval: TimeInterval = 15 * 60
+
+    static let repoURL = URL(string: "https://github.com/TTanDev/went-to-school-ios")!
 
     private var lastCheckAt: Date?
     private var checking = false
@@ -33,6 +45,10 @@ final class AppUpdateMonitor: ObservableObject {
         let name: String?
         let body: String?
         let html_url: String
+        let draft: Bool?
+        let prerelease: Bool?
+        let published_at: String?
+        let created_at: String?
     }
 
     private init() {
@@ -144,6 +160,52 @@ final class AppUpdateMonitor: ObservableObject {
         let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
         let latest = release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
         return (latest, URL(string: release.html_url), release.body)
+    }
+
+    /// 读取本地缓存的历史版本更新说明（按当前 App 版本过滤，最高仅展示到当前版本）
+    func loadCachedReleaseHistory() -> [ReleaseHistoryItem] {
+        guard let data = defaults.data(forKey: keyCachedHistory),
+              let list = try? JSONDecoder().decode([ReleaseHistoryItem].self, from: data) else {
+            return []
+        }
+        return filterAndSortHistory(list)
+    }
+
+    /// 从 GitHub Releases 拉取历史版本更新说明，并过滤掉高于当前 App 版本的发行版
+    func fetchReleaseHistory() async throws -> [ReleaseHistoryItem] {
+        guard let url = URL(string: "https://api.github.com/repos/TTanDev/went-to-school-ios/releases?per_page=30") else {
+            throw URLError(.badURL)
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+            throw URLError(.badServerResponse)
+        }
+        let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
+        let mapped: [ReleaseHistoryItem] = releases.compactMap { rel in
+            if rel.draft == true || rel.prerelease == true { return nil }
+            let ver = rel.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+            guard !ver.isEmpty else { return nil }
+            let rawDate = rel.published_at ?? rel.created_at ?? ""
+            let dateText = rawDate.count >= 10 ? String(rawDate.prefix(10)) : ""
+            let body = (rel.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return ReleaseHistoryItem(version: ver, dateText: dateText, notes: body)
+        }
+        let filtered = filterAndSortHistory(mapped)
+        if let encoded = try? JSONEncoder().encode(filtered) {
+            defaults.set(encoded, forKey: keyCachedHistory)
+        }
+        return filtered
+    }
+
+    private func filterAndSortHistory(_ items: [ReleaseHistoryItem]) -> [ReleaseHistoryItem] {
+        let cur = currentVersion
+        return items
+            .filter { !Self.isVersion($0.version, newerThan: cur) }
+            .sorted { Self.isVersion($0.version, newerThan: $1.version) }
     }
 
     static func isVersion(_ lhs: String, newerThan rhs: String) -> Bool {

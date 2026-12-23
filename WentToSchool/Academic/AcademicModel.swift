@@ -307,6 +307,7 @@ final class AppModel: ObservableObject {
 
     private func fetch(user: String, pass: String) async throws -> Timetable {
         let result = try await client.fetch(username: user, password: pass)
+        let sameStudent = (timetable?.studentNo == result.studentNo)
         return Timetable(
             term: result.term,
             studentName: result.studentName,
@@ -317,7 +318,10 @@ final class AppModel: ObservableObject {
             slots: result.slots,
             updatedAt: Date(),
             xn: result.xn,
-            xq: result.xq
+            xq: result.xq,
+            enrollmentDate: result.enrollmentDate ?? (sameStudent ? timetable?.enrollmentDate : nil),
+            gender: result.gender ?? (sameStudent ? timetable?.gender : nil),
+            birthday: result.birthday ?? (sameStudent ? timetable?.birthday : nil)
         )
     }
 }

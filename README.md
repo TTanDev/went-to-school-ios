@@ -185,6 +185,7 @@ swiftc -parse-as-library \
 ## 🙏 致谢与声明
 
 - 校园洗浴模块「洗刷刷」（趣智校园第三方客户端）源于并致谢开源项目 [**`yehu-imei/linyu`**](https://github.com/yehu-imei/linyu) 与 [**`yehu-imei/linyu-ios`**](https://github.com/yehu-imei/linyu-ios)（MIT License），衷心感谢上游作者的开源贡献。
+- 登录星环粒子动画参考开源项目 [**`ngocdevv/icloud-sign-in-animation`**](https://github.com/ngocdevv/icloud-sign-in-animation)（MIT License）。
 - Android 原生版本：[**GitHub**](https://github.com/TTanDev/went-to-school-android) · [**Gitee（国内镜像）**](https://gitee.com/TTan-Dev/went-to-school-android)。
 - 内置的「免登录公共查询」使用的是作者自费自建、面向全体同学公开使用的无门槛查询端点，查询额度由全校共享。请不要恶意攻击或高频刷取接口——手下留情，让同学们的生活更便利。
 - 本项目为学生自用第三方客户端，与广西制造工程职业技术学院官方及趣智校园官方无任何隶属关系。
