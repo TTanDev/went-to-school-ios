@@ -1,5 +1,13 @@
 # Changelog (Developer)
 
+## v1.6.3 (build 16) - 2026-12-26
+- **节日提醒（8 个节日）**: 新增 `Shared/FestivalCalendar.swift`（2024–2060 日期表：春节/元宵/端午/中秋取自系统中国历且闰月不计入，清明/冬至按太阳视黄经 15°/270° 的交节时刻落在北京时间哪一天，已用高精度星历逐年复核）与 `Views/GreetingPrompt.swift`（`GreetingPromptCenter` 统一状态机 + `GreetingCardModal` 通用弹窗）。节日无需登录、按「节日 + 自然年」弹出即记已读；生日祝福逻辑原样保留（学号 + 自然年、关闭时记已读、2/29 补 2/28）；同一天同时命中时生日优先，关闭后再判定一次。节日卡按 9:16 全幅 312×555，文案一句一行并保留「— 上了个学 App」落款；8 张底图压缩为 JPEG（935×1665，合计约 3 MB）。
+- **抠图模型随包内置并量化**: MobileSAM CoreML 模型（`mobile_sam_encoder.mlmodelc` / `mobile_sam_decoder.mlmodelc` / `mobile_sam_prompt_encoder_weights.json`）内置于 `WentToSchool/Resources/MobileSAM/`；移除 OSS + GitHub 下载流程、纯 Swift ZIP 解压器与下载阶段视图，设置页「清除本地抠图模型」入口一并移除；`MobileSAMModel.removeLegacyDownloadedModel()` 在 App 启动时清理旧版从云端拉取的 `Application Support/MobileSAM` 与 staging 残留目录。
+- **CoreML 模型 int8 量化**: 用 coremltools `linear_quantize_weights` 对 encoder / decoder 做 int8 per_channel 对称量化（编译后 13.9+10.2 MB → 7.0+5.1 MB，共省约 12 MB）；macOS CPU 校验 encoder cos 0.9993、全链路 mask IoU 0.9973–0.9998。6-bit 调色板量化因 `per_grouped_channel` 需 iOS 18（当前部署目标 iOS 17）且 `per_tensor` 精度明显下降（cos 0.957、IoU 0.970）而放弃。
+
+- **图片资源压缩**: 8 张节日底图重压 JPEG q80（3.17 MB → 约 1.1 MB）、生日底图 q80（0.38 MB → 33 KB）、AppLogo 1024 PNG 改为 512 JPEG（1.04 MB → 30 KB），`Assets.car` 6.6 MB → 约 3.4 MB，Release IPA 约 20.4 MB → 约 17 MB。
+- **抠图页支持跳过**: 裁选后在「智能抠图」右侧新增「跳过」按钮，点击弹出原生 SwiftUI `.alert` 二次确认（「跳过抠图直接应用的效果会很差，是否确认跳过」），确认后直接应用裁选原图（单图 PNG / 动图 GIF）；模型加载或处理中底部按钮降透明度变暗提示。
+
 ## v1.6.2 (build 15) - 2026-12-23
 - **3D Student Level Card & Custom Avatar Cutout**:
   - Added JWXT `STU_BaseInfoAction.do?hidOption=InitData&menucode_current=` GBK/XML parser for `<bdtime>` (enrollment date), `<xb>` (gender), and `<csrq>` (birthday).

@@ -1,0 +1,84 @@
+[
+  {
+    "shortDescription" : "mobile_sam Image Encoder",
+    "metadataOutputVersion" : "3.0",
+    "outputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 1 × 256 × 64 × 64)",
+        "shortDescription" : "",
+        "shape" : "[1, 256, 64, 64]",
+        "name" : "image_embeddings",
+        "type" : "MultiArray"
+      }
+    ],
+    "version" : "1.0.0",
+    "modelParameters" : [
+
+    ],
+    "author" : "SAMKit",
+    "specificationVersion" : 7,
+    "storagePrecision" : "Mixed (Float16, Int8)",
+    "mlProgramOperationTypeHistogram" : {
+      "Transpose" : 86,
+      "Ios16.softmax" : 10,
+      "Ios16.reduceMean" : 4,
+      "Split" : 10,
+      "Ios16.linear" : 40,
+      "Ios16.add" : 34,
+      "Ios16.realDiv" : 2,
+      "Pad" : 10,
+      "Ios16.constexprAffineDequantize" : 68,
+      "Ios16.cast" : 2,
+      "Ios16.sub" : 2,
+      "Ios16.sqrt" : 2,
+      "Ios16.conv" : 29,
+      "Ios16.layerNorm" : 20,
+      "SliceByIndex" : 20,
+      "Ios16.matmul" : 20,
+      "Ios16.gelu" : 23,
+      "Ios16.pow" : 2,
+      "Ios16.reshape" : 106,
+      "Ios16.mul" : 10,
+      "Ios16.batchNorm" : 2
+    },
+    "computePrecision" : "Mixed (Float16, Float32, Int32)",
+    "stateSchema" : [
+
+    ],
+    "isUpdatable" : "0",
+    "availability" : {
+      "macOS" : "13.0",
+      "tvOS" : "16.0",
+      "visionOS" : "1.0",
+      "watchOS" : "9.0",
+      "iOS" : "16.0",
+      "macCatalyst" : "16.0"
+    },
+    "modelType" : {
+      "name" : "MLModelType_mlProgram"
+    },
+    "inputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 1 × 3 × 1024 × 1024)",
+        "shortDescription" : "",
+        "shape" : "[1, 3, 1024, 1024]",
+        "name" : "image",
+        "type" : "MultiArray"
+      }
+    ],
+    "userDefinedMetadata" : {
+      "com.github.apple.coremltools.conversion_date" : "2026-03-26",
+      "com.github.apple.coremltools.source" : "torch==2.11.0",
+      "com.github.apple.coremltools.version" : "9.0",
+      "com.github.apple.coremltools.source_dialect" : "TorchScript"
+    },
+    "generatedClassName" : "mobile_sam_encoder_int8",
+    "method" : "predict"
+  }
+]

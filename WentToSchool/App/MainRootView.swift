@@ -31,7 +31,7 @@ struct MainRootView: View {
     @ObservedObject private var widgets = WidgetBridge.shared
     @ObservedObject private var updateMonitor = AppUpdateMonitor.shared
     @ObservedObject private var appToasts = AppToastCenter.shared
-    @ObservedObject private var birthdayCenter = BirthdayPromptCenter.shared
+    @ObservedObject private var greetingCenter = GreetingPromptCenter.shared
 
     @State private var handlingNotification = false
     @State private var handlingWidget = false
@@ -154,10 +154,14 @@ struct MainRootView: View {
         .overlay { flowDialogs }
         .modifier(ShowerDialogsModifier(flow: flow))
         .overlay {
-            if birthdayCenter.isPresented {
-                BirthdayGreetingModal(
-                    salutation: birthdayCenter.salutation,
-                    onDismiss: { birthdayCenter.dismiss() }
+            if let prompt = greetingCenter.prompt {
+                GreetingCardModal(
+                    prompt: prompt,
+                    onDismiss: {
+                        greetingCenter.dismiss()
+                        // 同一天还命中另一个提醒时（生日 + 节日），关闭后再判定一次
+                        checkGreetingAfterDelay(delayMs: 650)
+                    }
                 )
                 .transition(.opacity)
                 .zIndex(90)
@@ -218,15 +222,15 @@ struct MainRootView: View {
             consumeAppDestination()
         }
         .onAppear {
-            checkBirthdayAfterDelay()
+            checkGreetingAfterDelay()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                checkBirthdayAfterDelay()
+                checkGreetingAfterDelay()
             }
         }
         .onChange(of: academic.timetable?.updatedAt) { _, _ in
-            checkBirthdayAfterDelay(delayMs: 650)
+            checkGreetingAfterDelay(delayMs: 650)
         }
         .modifier(ShowerLifecycleModifier(
             session: session,
@@ -250,12 +254,13 @@ struct MainRootView: View {
         ))
     }
 
-    private func checkBirthdayAfterDelay(delayMs: Int = 350) {
-        guard let tt = academic.timetable else { return }
+    /// 生日祝福与节日提醒共用一个判定入口；节日不依赖学籍，未登录也要判定
+    private func checkGreetingAfterDelay(delayMs: Int = 350) {
+        let tt = academic.timetable
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(delayMs))
             if flow.activeOrder != nil && !showerMinimized { return }
-            birthdayCenter.checkIfBirthday(timetable: tt)
+            greetingCenter.check(timetable: tt)
         }
     }
 

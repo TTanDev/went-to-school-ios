@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "festival_newyear.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

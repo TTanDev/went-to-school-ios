@@ -2,6 +2,9 @@
 .DS_Store
 ._*
 
+# 本地工作区规范（不纳入版本管理）
+.codewhale/
+
 # Xcode & Build
 build/
 DerivedData/

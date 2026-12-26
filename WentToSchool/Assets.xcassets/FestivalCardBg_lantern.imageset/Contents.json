@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "festival_lantern.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

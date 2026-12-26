@@ -24,7 +24,7 @@ final class AppUpdateMonitor: ObservableObject {
     var hasUpdate: Bool { availableVersion != nil }
 
     var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.3"
     }
 
     private let defaults = UserDefaults.standard

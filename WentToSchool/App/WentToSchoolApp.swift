@@ -7,6 +7,7 @@ struct WentToSchoolApp: App {
     init() {
         AppLog.shared.i("App 启动")
         AppNotifications.shared.configure()
+        MobileSAMModel.removeLegacyDownloadedModel()
     }
 
     var body: some Scene {

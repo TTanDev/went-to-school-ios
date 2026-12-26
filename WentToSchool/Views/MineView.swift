@@ -105,7 +105,7 @@ struct MineView: View {
     @FocusState private var searchFieldFocused: Bool
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.3"
     }
 
     private var accountSummaryText: String {
@@ -916,6 +916,8 @@ private struct DetailedSettingsView: View {
         }
     }
 
+
+
     @ViewBuilder
     private var timetableSettingsSection: some View {
         if let timetable = model.timetable {
@@ -1229,11 +1231,11 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.3"
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "13"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "16"
     }
 
     var body: some View {
@@ -3290,12 +3292,10 @@ private struct StudentLevelCardSettingsView: View {
     @EnvironmentObject private var searchNav: MineSearchNavigator
     @AppStorage("showStudentLevelCard") private var showLevelCard = true
     @ObservedObject private var avatarStore = StudentCardAvatarStore.shared
-    @ObservedObject private var samModels = MobileSAMModelManager.shared
 
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var pendingImport: PendingAvatarImport?
     @State private var showResetAvatarAlert = false
-    @State private var showDeleteModelAlert = false
     @State private var errorHint: String?
 
     private var previewInfo: StudentLevelInfo {
@@ -3327,20 +3327,6 @@ private struct StudentLevelCardSettingsView: View {
                             showResetAvatarAlert = true
                         } label: {
                             Label("恢复默认", systemImage: "arrow.counterclockwise")
-                        }
-                    }
-
-                    if samModels.isDownloaded {
-                        Button(role: .destructive) {
-                            showDeleteModelAlert = true
-                        } label: {
-                            HStack {
-                                Label("清除本地抠图模型", systemImage: "trash")
-                                Spacer()
-                                Text("已缓存")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
                         }
                     }
 
@@ -3414,14 +3400,6 @@ private struct StudentLevelCardSettingsView: View {
             } message: {
                 Text("将清除当前自定义人物图片，恢复为系统默认 3D 学生形象。")
             }
-            .alert("清除本地抠图模型", isPresented: $showDeleteModelAlert) {
-                Button("取消", role: .cancel) {}
-                Button("确认清除", role: .destructive) {
-                    samModels.deleteModel()
-                }
-            } message: {
-                Text("清除后将释放本地缓存空间，下次需要抠图时需重新从云端下载模型。")
-            }
         }
     }
 }
@@ -3471,87 +3449,6 @@ final class StudentCardTiltMonitor: ObservableObject {
     }
 }
 
-@MainActor
-final class BirthdayPromptCenter: ObservableObject {
-    static let shared = BirthdayPromptCenter()
-
-    @Published var isPresented = false
-    @Published var salutation = "同学"
-    private var activeStudentNo: String?
-    private var isPreviewMode = false
-
-    private init() {}
-
-    func checkIfBirthday(timetable: Timetable?, now: Date = Date()) {
-        guard let tt = timetable,
-              !tt.studentNo.isEmpty,
-              Self.isBirthdayToday(tt.birthday, now: now),
-              !Self.hasSeen(studentNo: tt.studentNo, now: now) else {
-            return
-        }
-        activeStudentNo = tt.studentNo
-        isPreviewMode = false
-        salutation = StudentGreeting.extractSalutation(from: tt.studentName)
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
-            isPresented = true
-        }
-    }
-
-    func showPreview(studentName: String?) {
-        activeStudentNo = nil
-        isPreviewMode = true
-        salutation = StudentGreeting.extractSalutation(from: studentName)
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
-            isPresented = true
-        }
-    }
-
-    func dismiss() {
-        if !isPreviewMode, let sno = activeStudentNo, !sno.isEmpty {
-            Self.markSeen(studentNo: sno)
-        }
-        withAnimation(.easeOut(duration: 0.22)) {
-            isPresented = false
-        }
-    }
-
-    static func isBirthdayToday(_ rawBirthday: String?, now: Date = Date()) -> Bool {
-        guard let raw = rawBirthday?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return false
-        }
-        let parts = raw.split(separator: "-")
-        guard parts.count >= 3,
-              let bMonth = Int(parts[1]),
-              let bDay = Int(parts[2]) else {
-            return false
-        }
-        let cal = Calendar.current
-        let todayMonth = cal.component(.month, from: now)
-        let todayDay = cal.component(.day, from: now)
-        if bMonth == todayMonth && bDay == todayDay {
-            return true
-        }
-        if bMonth == 2 && bDay == 29 && todayMonth == 2 && todayDay == 28 {
-            let year = cal.component(.year, from: now)
-            let isLeap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
-            return !isLeap
-        }
-        return false
-    }
-
-    private static func seenKey(studentNo: String, now: Date) -> String {
-        let year = Calendar.current.component(.year, from: now)
-        return "wts_birthday_seen_\(studentNo)_\(year)"
-    }
-
-    static func hasSeen(studentNo: String, now: Date = Date()) -> Bool {
-        UserDefaults.standard.bool(forKey: seenKey(studentNo: studentNo, now: now))
-    }
-
-    static func markSeen(studentNo: String, now: Date = Date()) {
-        UserDefaults.standard.set(true, forKey: seenKey(studentNo: studentNo, now: now))
-    }
-}
 
 // MARK: - 3D 立体金属学生等级卡（V3 展台透视 + 陀螺仪重力感应 + 动态扫光）
 
@@ -3826,86 +3723,3 @@ struct StudentLevelCardView: View {
     }
 }
 
-// MARK: - 生日祝福惊喜弹窗
-
-struct BirthdayGreetingModal: View {
-    let salutation: String
-    let onDismiss: () -> Void
-    @State private var appear = false
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(appear ? 0.48 : 0.0)
-                .ignoresSafeArea()
-                .onTapGesture { onDismiss() }
-
-            ZStack {
-                Image("BirthdayCardBg")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 312, height: 408)
-                    .clipped()
-
-                VStack(spacing: 16) {
-                    Spacer(minLength: 74)
-
-                    Text("生日快乐，\(salutation)")
-                        .font(.system(size: 23, weight: .bold))
-                        .foregroundStyle(Color(red: 0.34, green: 0.20, blue: 0.08))
-                        .multilineTextAlignment(.center)
-
-                    VStack(spacing: 10) {
-                        Text("一岁一礼，一寸欢喜")
-                        Text("岁岁常欢愉，年年皆胜意")
-                    }
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Color(red: 0.45, green: 0.29, blue: 0.14))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-
-                    Text("— 上了个学 App")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color(red: 0.56, green: 0.39, blue: 0.22).opacity(0.85))
-                        .padding(.top, 14)
-
-                    Spacer()
-
-                    Button(action: onDismiss) {
-                        Text("收下这份祝福")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 32)
-                            .padding(.vertical, 12)
-                            .background(
-                                LinearGradient(
-                                    colors: [Color(red: 0.90, green: 0.62, blue: 0.25), Color(red: 0.82, green: 0.49, blue: 0.18)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                in: Capsule()
-                            )
-                            .shadow(color: Color(red: 0.78, green: 0.46, blue: 0.15).opacity(0.35), radius: 10, y: 4)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.bottom, 30)
-                }
-                .padding(.horizontal, 26)
-                .frame(width: 312, height: 408)
-            }
-            .frame(width: 312, height: 408)
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(Color(red: 1.0, green: 0.93, blue: 0.78).opacity(0.85), lineWidth: 1.5)
-            )
-            .shadow(color: .black.opacity(0.28), radius: 28, y: 14)
-            .scaleEffect(appear ? 1.0 : 0.86)
-            .opacity(appear ? 1.0 : 0.0)
-        }
-        .onAppear {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.80)) {
-                appear = true
-            }
-        }
-    }
-}

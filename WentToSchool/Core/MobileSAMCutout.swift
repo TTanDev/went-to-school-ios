@@ -1,302 +1,26 @@
 import SwiftUI
 import UIKit
 import CoreML
-import Compression
 import ImageIO
 import UniformTypeIdentifiers
 
-// MARK: - 1. 纯 Swift ZIP 解压器（基于系统 Compression 框架，零第三方依赖）
+// MARK: - 2. MobileSAM 模型（随包内置，不再从云端下载）
 
-enum SimpleZipError: LocalizedError {
-    case invalidArchive
-    case unsupportedCompression(UInt16)
-    case decompressionFailed
+enum MobileSAMModel {
+    static var encoderURL: URL? { Bundle.main.url(forResource: "mobile_sam_encoder", withExtension: "mlmodelc") }
+    static var decoderURL: URL? { Bundle.main.url(forResource: "mobile_sam_decoder", withExtension: "mlmodelc") }
+    static var weightsURL: URL? { Bundle.main.url(forResource: "mobile_sam_prompt_encoder_weights", withExtension: "json") }
 
-    var errorDescription: String? {
-        switch self {
-        case .invalidArchive: return "模型压缩包格式无效或已损坏"
-        case .unsupportedCompression(let m): return "不支持的压缩方式 (\(m))"
-        case .decompressionFailed: return "模型文件解压失败"
-        }
-    }
-}
-
-enum SimpleZipExtractor {
-    static func extract(zipURL: URL, to destDir: URL) throws {
-        let data = try Data(contentsOf: zipURL, options: .mappedIfSafe)
-        let bytes = [UInt8](data)
-        let count = bytes.count
-        guard count >= 22 else { throw SimpleZipError.invalidArchive }
-
-        func readU16(_ offset: Int) -> UInt16 {
-            UInt16(bytes[offset]) | (UInt16(bytes[offset + 1]) << 8)
-        }
-        func readU32(_ offset: Int) -> UInt32 {
-            UInt32(bytes[offset])
-                | (UInt32(bytes[offset + 1]) << 8)
-                | (UInt32(bytes[offset + 2]) << 16)
-                | (UInt32(bytes[offset + 3]) << 24)
-        }
-
-        // 查找 End of Central Directory (0x06054b50)
-        let minSearch = max(0, count - 65557)
-        var eocdOffset = -1
-        var pos = count - 22
-        while pos >= minSearch {
-            if bytes[pos] == 0x50, bytes[pos + 1] == 0x4b, bytes[pos + 2] == 0x05, bytes[pos + 3] == 0x06 {
-                eocdOffset = pos
-                break
-            }
-            pos -= 1
-        }
-        guard eocdOffset >= 0 else { throw SimpleZipError.invalidArchive }
-
-        let totalEntries = Int(readU16(eocdOffset + 10))
-        let cdOffset = Int(readU32(eocdOffset + 16))
-        guard cdOffset >= 0, cdOffset < count else { throw SimpleZipError.invalidArchive }
-
+    /// 模型已改为随包内置；升级用户机器上可能还留着旧版从云端拉下来的模型包，启动时清掉
+    static func removeLegacyDownloadedModel() {
         let fm = FileManager.default
-        try fm.createDirectory(at: destDir, withIntermediateDirectories: true)
-
-        var cursor = cdOffset
-        for _ in 0..<totalEntries {
-            guard cursor + 46 <= count,
-                  readU32(cursor) == 0x02014b50 else {
-                throw SimpleZipError.invalidArchive
+        guard let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+              let items = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) else { return }
+        for url in items {
+            let name = url.lastPathComponent
+            if name == "MobileSAM" || name.hasPrefix("MobileSAM_staging_") {
+                try? fm.removeItem(at: url)
             }
-            let method = readU16(cursor + 10)
-            let compSize = Int(readU32(cursor + 20))
-            let uncompSize = Int(readU32(cursor + 24))
-            let nameLen = Int(readU16(cursor + 28))
-            let extraLen = Int(readU16(cursor + 30))
-            let commentLen = Int(readU16(cursor + 32))
-            let localHeaderOffset = Int(readU32(cursor + 42))
-
-            let nameStart = cursor + 46
-            guard nameStart + nameLen <= count else { throw SimpleZipError.invalidArchive }
-            let nameData = Data(bytes[nameStart..<(nameStart + nameLen)])
-            let entryName = String(data: nameData, encoding: .utf8) ?? ""
-            cursor = nameStart + nameLen + extraLen + commentLen
-
-            // 安全过滤路径穿越与 macOS 资源叉
-            if entryName.isEmpty || entryName.contains("..") || entryName.hasPrefix("/") || entryName.hasPrefix("__MACOSX/") {
-                continue
-            }
-            let targetURL = destDir.appendingPathComponent(entryName)
-            if entryName.hasSuffix("/") {
-                try fm.createDirectory(at: targetURL, withIntermediateDirectories: true)
-                continue
-            }
-
-            // 读取 Local File Header 定位压缩数据起点
-            guard localHeaderOffset + 30 <= count,
-                  readU32(localHeaderOffset) == 0x04034b50 else {
-                throw SimpleZipError.invalidArchive
-            }
-            let localNameLen = Int(readU16(localHeaderOffset + 26))
-            let localExtraLen = Int(readU16(localHeaderOffset + 28))
-            let dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen
-            let dataEnd = dataStart + compSize
-            guard dataStart >= 0, dataEnd <= count else { throw SimpleZipError.invalidArchive }
-
-            try fm.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-
-            if method == 0 {
-                let raw = Data(bytes[dataStart..<dataEnd])
-                try raw.write(to: targetURL, options: .atomic)
-            } else if method == 8 {
-                if uncompSize == 0 {
-                    try Data().write(to: targetURL, options: .atomic)
-                } else {
-                    var outBuffer = Data(count: uncompSize)
-                    let decodedCount = outBuffer.withUnsafeMutableBytes { dstPtr in
-                        bytes.withUnsafeBytes { srcPtr in
-                            let srcBase = srcPtr.baseAddress!.advanced(by: dataStart).assumingMemoryBound(to: UInt8.self)
-                            let dstBase = dstPtr.baseAddress!.assumingMemoryBound(to: UInt8.self)
-                            return compression_decode_buffer(
-                                dstBase, uncompSize,
-                                srcBase, compSize,
-                                nil,
-                                COMPRESSION_ZLIB
-                            )
-                        }
-                    }
-                    guard decodedCount == uncompSize else {
-                        throw SimpleZipError.decompressionFailed
-                    }
-                    try outBuffer.write(to: targetURL, options: .atomic)
-                }
-            } else {
-                throw SimpleZipError.unsupportedCompression(method)
-            }
-        }
-    }
-}
-
-// MARK: - 2. MobileSAM 模型下载与本地存储管理（OSS 按需拉取）
-
-@MainActor
-final class MobileSAMModelManager: NSObject, ObservableObject {
-    static let shared = MobileSAMModelManager()
-    static let downloadURLs: [URL] = [
-        URL(string: "https://ttan-wtsa.oss-cn-guangzhou.aliyuncs.com/models/mobilesam-ios.zip")!,
-        URL(string: "https://github.com/TTanDev/went-to-school-ios/releases/download/models-mobilesam/mobilesam-ios.zip")!
-    ]
-
-    @Published private(set) var isDownloaded: Bool = false
-    @Published private(set) var isDownloading: Bool = false
-    @Published private(set) var progress: Double = 0
-    @Published private(set) var statusText: String = ""
-
-    let modelDir: URL
-    var encoderURL: URL { modelDir.appendingPathComponent("mobile_sam_encoder.mlmodelc") }
-    var decoderURL: URL { modelDir.appendingPathComponent("mobile_sam_decoder.mlmodelc") }
-    var weightsURL: URL { modelDir.appendingPathComponent("mobile_sam_prompt_encoder_weights.json") }
-
-    private var downloadTask: URLSessionDownloadTask?
-    private var downloadContinuation: CheckedContinuation<URL, Error>?
-    private lazy var urlSession: URLSession = {
-        let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 30
-        cfg.timeoutIntervalForResource = 300
-        return URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
-    }()
-
-    private override init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        self.modelDir = base.appendingPathComponent("MobileSAM", isDirectory: true)
-        super.init()
-        refreshStatus()
-    }
-
-    func refreshStatus() {
-        let fm = FileManager.default
-        isDownloaded = fm.fileExists(atPath: encoderURL.path)
-            && fm.fileExists(atPath: decoderURL.path)
-            && fm.fileExists(atPath: weightsURL.path)
-    }
-
-    func downloadAndInstall() async throws {
-        guard !isDownloading else { return }
-        isDownloading = true
-        progress = 0
-        statusText = "正在连接 OSS 下载抠图模型…"
-        defer {
-            isDownloading = false
-            downloadTask = nil
-        }
-
-        var lastError: Error?
-        var downloadedZipURL: URL?
-        for (idx, url) in Self.downloadURLs.enumerated() {
-            if idx > 0 {
-                progress = 0
-                statusText = "正在切换备用线路下载模型…"
-            }
-            do {
-                downloadedZipURL = try await withCheckedThrowingContinuation { cont in
-                    self.downloadContinuation = cont
-                    let task = urlSession.downloadTask(with: url)
-                    self.downloadTask = task
-                    task.resume()
-                }
-                break
-            } catch {
-                lastError = error
-            }
-        }
-        guard let tempZipURL = downloadedZipURL else {
-            throw lastError ?? SimpleZipError.invalidArchive
-        }
-
-        statusText = "正在解压并校验模型…"
-        progress = 0.95
-
-        let targetDir = self.modelDir
-        try await Task.detached(priority: .userInitiated) {
-            let fm = FileManager.default
-            let stagingDir = targetDir.deletingLastPathComponent().appendingPathComponent("MobileSAM_staging_\(UUID().uuidString)", isDirectory: true)
-            defer {
-                try? fm.removeItem(at: tempZipURL)
-                try? fm.removeItem(at: stagingDir)
-            }
-            try SimpleZipExtractor.extract(zipURL: tempZipURL, to: stagingDir)
-            if fm.fileExists(atPath: targetDir.path) {
-                try fm.removeItem(at: targetDir)
-            }
-            try fm.moveItem(at: stagingDir, to: targetDir)
-        }.value
-
-        refreshStatus()
-        guard isDownloaded else {
-            throw SimpleZipError.invalidArchive
-        }
-        progress = 1.0
-        statusText = "模型准备就绪"
-    }
-
-    func cancelDownload() {
-        downloadTask?.cancel()
-        downloadTask = nil
-        isDownloading = false
-        progress = 0
-        statusText = ""
-    }
-
-    func deleteModel() {
-        try? FileManager.default.removeItem(at: modelDir)
-        refreshStatus()
-    }
-}
-
-extension MobileSAMModelManager: URLSessionDownloadDelegate {
-    nonisolated func urlSession(
-        _ session: URLSession,
-        downloadTask: URLSessionDownloadTask,
-        didWriteData bytesWritten: Int64,
-        totalBytesWritten: Int64,
-        totalBytesExpectedToWrite: Int64
-    ) {
-        let ratio = totalBytesExpectedToWrite > 0
-            ? min(0.92, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) * 0.92)
-            : 0
-        let mbDone = Double(totalBytesWritten) / (1024 * 1024)
-        let mbTotal = totalBytesExpectedToWrite > 0 ? Double(totalBytesExpectedToWrite) / (1024 * 1024) : 19.0
-        Task { @MainActor in
-            self.progress = ratio
-            self.statusText = String(format: "正在下载模型 %.1f / %.1f MB", mbDone, mbTotal)
-        }
-    }
-
-    nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        let fm = FileManager.default
-        let copyURL = fm.temporaryDirectory.appendingPathComponent("mobilesam_\(UUID().uuidString).zip")
-        do {
-            try fm.copyItem(at: location, to: copyURL)
-            if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                try? fm.removeItem(at: copyURL)
-                throw NSError(domain: "MobileSAMDownload", code: http.statusCode, userInfo: [
-                    NSLocalizedDescriptionKey: "模型下载失败（HTTP \(http.statusCode)）"
-                ])
-            }
-            Task { @MainActor in
-                self.downloadContinuation?.resume(returning: copyURL)
-                self.downloadContinuation = nil
-            }
-        } catch {
-            Task { @MainActor in
-                self.downloadContinuation?.resume(throwing: error)
-                self.downloadContinuation = nil
-            }
-        }
-    }
-
-    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let error else { return }
-        Task { @MainActor in
-            self.downloadContinuation?.resume(throwing: error)
-            self.downloadContinuation = nil
         }
     }
 }
@@ -942,7 +666,7 @@ private struct CheckerboardBackground: View {
     }
 }
 
-// MARK: - 7. 完整全屏流水线：裁选 → 透明/格式检测 → OSS 下载模型 → MobileSAM 交互抠图
+// MARK: - 7. 完整全屏流水线：裁选 → 透明/格式检测 → MobileSAM 交互抠图
 
 struct AvatarImportFlowSheet: View {
     let rawData: Data
@@ -951,7 +675,6 @@ struct AvatarImportFlowSheet: View {
 
     private enum Step {
         case crop(AvatarMediaFrames)
-        case downloadModel(croppedFrames: [UIImage], delays: [Double], isAnimated: Bool, reason: String)
         case cutout(croppedFrames: [UIImage], delays: [Double], isAnimated: Bool)
         case error(String)
     }
@@ -960,8 +683,6 @@ struct AvatarImportFlowSheet: View {
     @State private var freeCropRect = CGRect(x: 0, y: 0, width: 1, height: 1)
     @State private var isProcessingCrop = false
 
-    @ObservedObject private var modelManager = MobileSAMModelManager.shared
-    @State private var downloadError: String?
 
     // 抠图状态
     @State private var engine: MobileSAMEngine?
@@ -973,6 +694,7 @@ struct AvatarImportFlowSheet: View {
     @State private var isBusyCutout = false
     @State private var cutoutStatus = ""
     @State private var cutoutError: String?
+    @State private var showSkipConfirm = false
 
     var body: some View {
         ZStack {
@@ -981,8 +703,6 @@ struct AvatarImportFlowSheet: View {
             switch step {
             case .crop(let media):
                 cropStage(media: media)
-            case .downloadModel(let frames, let delays, let isAnimated, let reason):
-                downloadModelStage(frames: frames, delays: delays, isAnimated: isAnimated, reason: reason)
             case .cutout(let frames, let delays, let isAnimated):
                 cutoutStage(frames: frames, delays: delays, isAnimated: isAnimated)
             case .error(let msg):
@@ -998,8 +718,19 @@ struct AvatarImportFlowSheet: View {
                 }
                 .padding(24)
             }
+
         }
         .preferredColorScheme(.dark)
+        .alert("跳过抠图", isPresented: $showSkipConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("确认跳过", role: .destructive) {
+                if case .cutout(let frames, let delays, let isAnimated) = step {
+                    applyWithoutCutout(frames: frames, delays: delays, isAnimated: isAnimated)
+                }
+            }
+        } message: {
+            Text("跳过抠图直接应用的效果会很差，是否确认跳过")
+        }
         .onAppear {
             if let media = AvatarImageCodec.decode(from: rawData) {
                 step = .crop(media)
@@ -1082,102 +813,13 @@ struct AvatarImportFlowSheet: View {
                 return
             }
 
-            let reason: String
-            if !media.isAlphaCapableFormat {
-                reason = "当前图片格式不支持透明通道，已转为 PNG，需使用 MobileSAM 抠图去除背景底色。"
-            } else {
-                reason = "检测到该 \(media.formatName) 图片不含透明区域，需使用 MobileSAM 抠图去除背景底色。"
-            }
-
             await MainActor.run {
                 isProcessingCrop = false
-                modelManager.refreshStatus()
-                if modelManager.isDownloaded {
-                    step = .cutout(croppedFrames: cropped, delays: media.delays, isAnimated: media.isAnimated)
-                } else {
-                    step = .downloadModel(croppedFrames: cropped, delays: media.delays, isAnimated: media.isAnimated, reason: reason)
-                }
+                step = .cutout(croppedFrames: cropped, delays: media.delays, isAnimated: media.isAnimated)
             }
         }
     }
 
-    // MARK: 阶段 2：按需从 OSS 下载 MobileSAM 模型
-    @ViewBuilder
-    private func downloadModelStage(frames: [UIImage], delays: [Double], isAnimated: Bool, reason: String) -> some View {
-        VStack(spacing: 22) {
-            HStack {
-                Button("取消") {
-                    modelManager.cancelDownload()
-                    onCancel()
-                }
-                .foregroundStyle(.white)
-                Spacer()
-                Text("下载抠图模型")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                Spacer()
-                Color.clear.frame(width: 44, height: 1)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-
-            Spacer()
-
-            Image(systemName: "wand.and.stars")
-                .font(.system(size: 52))
-                .foregroundStyle(Color.accentColor)
-
-            Text("需要下载 MobileSAM 抠图模型")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.white)
-
-            Text(reason + "\n\n模型包约 19 MB，仅首次下载，后续离线秒抠。")
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.76))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 28)
-
-            if modelManager.isDownloading {
-                VStack(spacing: 10) {
-                    ProgressView(value: modelManager.progress)
-                        .tint(Color.accentColor)
-                        .padding(.horizontal, 36)
-                    Text(modelManager.statusText)
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.8))
-                }
-            } else {
-                Button {
-                    downloadError = nil
-                    Task {
-                        do {
-                            try await modelManager.downloadAndInstall()
-                            step = .cutout(croppedFrames: frames, delays: delays, isAnimated: isAnimated)
-                        } catch {
-                            downloadError = error.localizedDescription
-                        }
-                    }
-                } label: {
-                    Text("从云端下载模型 (~19 MB)")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                }
-                .buttonStyle(.borderedProminent)
-                .padding(.horizontal, 32)
-            }
-
-            if let downloadError {
-                Text(downloadError)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
-            }
-
-            Spacer()
-        }
-    }
 
     // MARK: 阶段 3：MobileSAM 抠图（默认一键智能抠背景，按需展开精细微调）
     @ViewBuilder
@@ -1307,6 +949,20 @@ struct AvatarImportFlowSheet: View {
                                 .background(Color.accentColor, in: Capsule())
                         }
                         .disabled(isBusyCutout || firstEncoded == nil)
+                        .opacity(isBusyCutout || firstEncoded == nil ? 0.45 : 1)
+
+                        Button {
+                            showSkipConfirm = true
+                        } label: {
+                            Text("跳过")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.16), in: Capsule())
+                        }
+                        .disabled(isBusyCutout)
+                        .opacity(isBusyCutout ? 0.45 : 1)
 
                         if previewCutout != nil {
                             Button {
@@ -1322,6 +978,7 @@ struct AvatarImportFlowSheet: View {
                                     .background(Color.white.opacity(0.16), in: Capsule())
                             }
                             .disabled(isBusyCutout)
+                            .opacity(isBusyCutout ? 0.45 : 1)
                         }
                     }
                     .padding(.horizontal, 20)
@@ -1398,9 +1055,14 @@ struct AvatarImportFlowSheet: View {
         isBusyCutout = true
         cutoutStatus = "正在准备智能抠图…"
         cutoutError = nil
-        let encURL = modelManager.encoderURL
-        let decURL = modelManager.decoderURL
-        let wURL = modelManager.weightsURL
+        guard let encURL = MobileSAMModel.encoderURL,
+              let decURL = MobileSAMModel.decoderURL,
+              let wURL = MobileSAMModel.weightsURL else {
+            isBusyCutout = false
+            cutoutStatus = ""
+            cutoutError = "内置抠图模型缺失，请更新到最新版本后重试"
+            return
+        }
 
         do {
             let result: (MobileSAMEngine, SAMEncodedImage) = try await Task.detached(priority: .userInitiated) {
@@ -1446,6 +1108,32 @@ struct AvatarImportFlowSheet: View {
                     self.isBusyCutout = false
                     self.cutoutStatus = ""
                     self.cutoutError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    /// 跳过抠图：直接使用裁选后的原图（动图则重新合成 GIF）
+    private func applyWithoutCutout(frames: [UIImage], delays: [Double], isAnimated: Bool) {
+        if !isAnimated {
+            guard let png = frames.first?.pngData() else {
+                cutoutError = "PNG 导出失败"
+                return
+            }
+            onComplete(png)
+            return
+        }
+        isBusyCutout = true
+        cutoutStatus = "正在合成 GIF…"
+        Task.detached(priority: .userInitiated) {
+            let gifData = AvatarImageCodec.encodeAnimatedGIF(frames: frames, delays: delays)
+            await MainActor.run {
+                self.isBusyCutout = false
+                self.cutoutStatus = ""
+                if let gifData {
+                    onComplete(gifData)
+                } else {
+                    self.cutoutError = "GIF 合成失败"
                 }
             }
         }
