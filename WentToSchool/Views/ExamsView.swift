@@ -5,6 +5,7 @@ struct ExamsView: View {
 
     @State private var selectedTermCode: String = ""
     @State private var selectedEntry: ExamEntry?
+    @State private var detailDetent: PresentationDetent = .medium
     @State private var showLogin = false
 
     private var activeTerm: ExamTerm? {
@@ -56,6 +57,7 @@ struct ExamsView: View {
                         Task {
                             await model.refreshExams(termCode: selectedTermCode.isEmpty ? nil : selectedTermCode)
                             syncSelectedTerm()
+                            AppToastCenter.shared.show("考试安排已刷新")
                         }
                     } label: {
                         if model.examsBusy {
@@ -68,10 +70,12 @@ struct ExamsView: View {
                 }
             }
         }
-        .sheet(item: $selectedEntry) { entry in
+        .sheet(item: $selectedEntry, onDismiss: { detailDetent = .medium }) { entry in
             ExamDetailSheet(entry: entry)
-                .presentationDetents([.medium, .large])
+                .id(entry.id)
+                .presentationDetents([.medium, .large], selection: $detailDetent)
                 .presentationDragIndicator(.visible)
+                .onAppear { detailDetent = .medium }
         }
         .sheet(isPresented: $showLogin) {
             JwxtLoginView()
@@ -112,7 +116,7 @@ struct ExamsView: View {
                         }
                         .onChange(of: selectedTermCode) { _, newCode in
                             guard !newCode.isEmpty, schedule.term(for: newCode) == nil else { return }
-                            Task { await model.refreshExams(termCode: newCode) }
+                            Task { await model.refreshExams(termCode: newCode); AppToastCenter.shared.show("考试安排已刷新") }
                         }
                     } else if let only = schedule.availableTerms.first {
                         LabeledContent("当前学期", value: only.name)
@@ -193,6 +197,7 @@ struct ExamsView: View {
         .refreshable {
             await model.refreshExams(termCode: selectedTermCode.isEmpty ? nil : selectedTermCode)
             syncSelectedTerm()
+            AppToastCenter.shared.show("考试安排已刷新")
         }
     }
 
@@ -239,6 +244,7 @@ struct ExamsView: View {
             countdownBadge(for: entry, finished: finished)
         }
         .padding(.vertical, 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
@@ -292,6 +298,7 @@ struct ExamsView: View {
                 Task {
                     await model.refreshExams()
                     syncSelectedTerm()
+                    AppToastCenter.shared.show("考试安排已刷新")
                 }
             }
             .buttonStyle(.borderedProminent)

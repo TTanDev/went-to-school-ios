@@ -18,6 +18,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var widgetMode: Int
     @Published private(set) var appearance: AppAppearance
     @Published private(set) var username: String?
+    @Published private(set) var courseCustomizations: [String: CourseCustomization]
 
     @Published private(set) var busy = false
     @Published private(set) var silentRefreshing = false
@@ -47,6 +48,7 @@ final class AppModel: ObservableObject {
         widgetMode = store.widgetMode()
         appearance = store.appearance()
         username = store.username
+        courseCustomizations = CourseCustomizationStore.load()
         silentRefreshEnabled = store.silentRefreshEnabled
         unreadDiff = saved.map { saved in
             TimetableDiff.compare(baseline, saved) { index in
@@ -282,6 +284,51 @@ final class AppModel: ObservableObject {
         return periods[index - 1]
     }
 
+    // MARK: - 课程外观自定义
+
+    func customization(for courseName: String) -> CourseCustomization {
+        courseCustomizations[courseName] ?? CourseCustomization()
+    }
+
+    func setCourseColorHex(_ hex: String?, for courseName: String) {
+        var item = customization(for: courseName)
+        item.colorHex = hex
+        applyCourseCustomization(item, for: courseName, syncWidget: false)
+    }
+
+    func setCourseAliases(displayName: String, roomAliases: [String: String], for courseName: String) {
+        var item = customization(for: courseName)
+        let d = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var normalized: [String: String] = [:]
+        for (room, alias) in roomAliases {
+            let trimmed = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                normalized[room] = trimmed
+            }
+        }
+        item.displayName = d.isEmpty ? nil : d
+        item.roomAliases = normalized.isEmpty ? nil : normalized
+        item.roomName = nil
+        applyCourseCustomization(item, for: courseName, syncWidget: true)
+    }
+
+    func resetCourseColor(for courseName: String) {
+        setCourseColorHex(nil, for: courseName)
+    }
+
+    private func applyCourseCustomization(_ item: CourseCustomization, for courseName: String, syncWidget: Bool) {
+        var map = courseCustomizations
+        if item.isCustomized {
+            map[courseName] = item
+        } else {
+            map.removeValue(forKey: courseName)
+        }
+        guard map != courseCustomizations else { return }
+        courseCustomizations = map
+        CourseCustomizationStore.save(map)
+        if syncWidget { syncWidgetSnapshot() }
+    }
+
     // MARK: - 小组件快照
 
     func syncWidgetSnapshot() {
@@ -291,9 +338,16 @@ final class AppModel: ObservableObject {
             mode: widgetMode,
             totalWeeks: timetable.totalWeeks,
             slots: timetable.slots.map {
-                CourseWidgetSlot(name: $0.name, room: $0.room, teacher: $0.teacher,
-                                 day: $0.day, startPeriod: $0.startPeriod,
-                                 endPeriod: $0.endPeriod, weeks: $0.weeks)
+                let custom = courseCustomizations[$0.name]
+                return CourseWidgetSlot(
+                    name: custom?.displayName ?? $0.name,
+                    room: custom?.resolvedRoomAlias(for: $0.room) ?? $0.room,
+                    teacher: $0.teacher,
+                    day: $0.day,
+                    startPeriod: $0.startPeriod,
+                    endPeriod: $0.endPeriod,
+                    weeks: $0.weeks
+                )
             }
         )
         if let data = try? JSONEncoder().encode(snapshot),

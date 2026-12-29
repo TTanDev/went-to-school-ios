@@ -17,6 +17,7 @@ struct LogView: View {
     @State private var exportFailed = false
     @State private var fileBytes = 0
     @State private var fileLines = 0
+    @State private var showClearConfirm = false
 
     private enum Filter: String, CaseIterable {
         case all = "全部", warn = "警告", error = "错误"
@@ -99,9 +100,7 @@ struct LogView: View {
             }
             HStack(spacing: 12) {
                 Button {
-                    log.clear()
-                    fileBytes = 0
-                    fileLines = 0
+                    showClearConfirm = true
                 } label: {
                     Text("清空").font(.system(size: 14)).foregroundStyle(colors.accent)
                         .frame(maxWidth: .infinity).frame(height: 44)
@@ -120,6 +119,16 @@ struct LogView: View {
         .onAppear { refreshFileStats() }
         .sheet(item: $export) { item in
             ShareSheet(items: [item.url])
+        }
+        .alert("清空运行日志？", isPresented: $showClearConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("清空", role: .destructive) {
+                log.clear()
+                fileBytes = 0
+                fileLines = 0
+            }
+        } message: {
+            Text("清空后无法恢复，确定要删除全部日志吗？")
         }
     }
 

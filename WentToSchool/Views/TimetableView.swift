@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct TimetableView: View {
     @EnvironmentObject private var model: AppModel
@@ -29,8 +30,10 @@ struct TimetableView: View {
                 CourseDetailSheet(
                     slot: slot,
                     timeText: timeText(for: slot),
-                    color: CoursePalette(timetable: model.timetable)
-                        .color(for: slot.name, scheme: colorScheme)
+                    color: effectiveCourseColor(
+                        for: slot.name,
+                        palette: CoursePalette(timetable: model.timetable)
+                    )
                 )
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
@@ -292,18 +295,46 @@ struct TimetableView: View {
 
             ForEach(layout(slots), id: \.slot.id) { placed in
                 let laneWidth = columnWidth / CGFloat(placed.lanes)
+                let custom = model.courseCustomizations[placed.slot.name]
+                let customColor = custom?.colorHex.flatMap { WidgetStyleStore.color(fromHex: $0) }
+                let color = customColor ?? palette.color(for: placed.slot.name, scheme: colorScheme)
+                let foreground: Color = customColor != nil && color.isLightCourseColor
+                    ? Color(red: 0.08, green: 0.08, blue: 0.1)
+                    : .white
                 CourseBlock(
                     slot: placed.slot,
-                    color: palette.color(for: placed.slot.name, scheme: colorScheme)
+                    color: color,
+                    displayName: displayName(for: placed.slot),
+                    displayRoom: displayRoom(for: placed.slot),
+                    foreground: foreground
                 )
                 .frame(width: laneWidth - 1,
                        height: rowHeight * CGFloat(placed.slot.length) - 1)
                 .offset(x: laneWidth * CGFloat(placed.lane) + 0.5,
                         y: rowHeight * CGFloat(placed.slot.startPeriod - 1) + 0.5)
+                .contentShape(Rectangle())
                 .onTapGesture { selection = placed.slot }
             }
         }
         .frame(width: columnWidth, alignment: .topLeading)
+    }
+
+    private func effectiveCourseColor(for name: String, palette: CoursePalette) -> Color {
+        if let hex = model.courseCustomizations[name]?.colorHex,
+           let customColor = WidgetStyleStore.color(fromHex: hex) {
+            return customColor
+        }
+        return palette.color(for: name, scheme: colorScheme)
+    }
+
+    private func displayName(for slot: ClassSlot) -> String {
+        let alias = model.courseCustomizations[slot.name]?.displayName ?? ""
+        return alias.isEmpty ? slot.name : alias
+    }
+
+    private func displayRoom(for slot: ClassSlot) -> String {
+        let alias = model.courseCustomizations[slot.name]?.resolvedRoomAlias(for: slot.room) ?? ""
+        return alias.isEmpty ? slot.room : alias
     }
 
     // MARK: - 空状态
@@ -450,22 +481,25 @@ struct WeekBubbleMenu: View {
 struct CourseBlock: View {
     let slot: ClassSlot
     let color: Color
+    let displayName: String
+    let displayRoom: String
+    let foreground: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(slot.name)
+            Text(displayName)
                 .font(.system(size: slot.length == 1 ? 9.5 : 11, weight: .semibold))
                 .lineLimit(slot.length == 1 ? 2 : 5)
                 .minimumScaleFactor(0.7)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if !slot.room.isEmpty {
-                Text(slot.room)
+            if !displayRoom.isEmpty {
+                Text(displayRoom)
                     .font(.system(size: 9))
                     .lineLimit(2)
                     .minimumScaleFactor(0.65)
                     .fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(.white.opacity(0.92))
+                    .foregroundStyle(foreground.opacity(0.92))
             }
 
             if slot.length >= 3, !slot.teacher.isEmpty {
@@ -473,10 +507,10 @@ struct CourseBlock: View {
                     .font(.system(size: 9))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(foreground.opacity(0.85))
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(foreground)
         // alignment: .leading 让内容在垂直方向居中，上下留白对称，不会"下面空一块"
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
@@ -566,5 +600,16 @@ struct CoursePalette {
         }()
         let saturation: Double = isLightTone ? 0.52 : 0.86
         return Color(hue: hue, saturation: saturation, brightness: max(brightness, 0.28))
+    }
+}
+
+
+private extension Color {
+    /// 判断自定义格子颜色的亮度，用于自动切换浅色/深色文字
+    var isLightCourseColor: Bool {
+        let ui = UIColor(self)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard ui.getRed(&r, green: &g, blue: &b, alpha: &a) else { return false }
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.62
     }
 }

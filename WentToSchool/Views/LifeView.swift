@@ -123,6 +123,7 @@ struct LifeView: View {
                 if model.hasCredential && model.exams != nil {
                     await model.refreshExams()
                 }
+                AppToastCenter.shared.show("已刷新")
             }
             .sheet(isPresented: $showQuzhiLogin) {
                 QuzhiLoginView()
@@ -368,7 +369,7 @@ struct LifeView: View {
                                 roomDraft = ""
                                 showRoomAlert = true
                             } else {
-                                Task { await ecard.refresh() }
+                                Task { await ecard.refresh(); AppToastCenter.shared.show("宿舍电费已刷新") }
                             }
                         } label: {
                             Group {

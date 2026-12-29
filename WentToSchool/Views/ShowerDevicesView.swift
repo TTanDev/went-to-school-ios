@@ -122,6 +122,7 @@ struct ShowerDevicesView: View {
                             Task {
                                 await refreshAll()
                                 if flow.activeOrder == nil { scanner.start() }
+                                AppToastCenter.shared.show("已重新扫描附近设备")
                             }
                         } label: {
                             Image(systemName: "arrow.clockwise")
@@ -158,6 +159,7 @@ struct ShowerDevicesView: View {
                                 Task {
                                     await refreshAll()
                                     if flow.activeOrder == nil { scanner.start() }
+                                    AppToastCenter.shared.show("已重新扫描附近设备")
                                 }
                             } label: {
                                 Image(systemName: "arrow.clockwise")
@@ -181,6 +183,7 @@ struct ShowerDevicesView: View {
         .refreshable {
             await refreshAll()
             scanner.start()
+            AppToastCenter.shared.show("已重新扫描附近设备")
         }
         .fullScreenCover(isPresented: $showQr) {
             QrScanView { sn in
@@ -372,6 +375,7 @@ struct ShowerDevicesView: View {
                     updateHomeLayout { $0.removeFavorite(favorite.id) }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -461,6 +465,8 @@ struct ShowerDevicesView: View {
     private func deviceRow(_ d: DiscoveredPeripheral) -> some View {
         Button { openDetail(d.parsedSnCode ?? "") } label: {
             nearbyCard(d) { navigationChevron }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

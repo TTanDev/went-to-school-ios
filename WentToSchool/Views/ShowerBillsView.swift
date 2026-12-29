@@ -44,6 +44,7 @@ struct ShowerBillsView: View {
         .refreshable {
             await store.reload()
             await deduct.load()
+            AppToastCenter.shared.show("账单已刷新")
         }
         .task { await load() }
         .task { await openWidgetBill() }
@@ -137,7 +138,7 @@ struct ShowerBillsView: View {
                 .padding(.vertical, 12)
             } else if recent.isEmpty && store.billsError != nil {
                 Button("获取账单失败，点按重试") {
-                    Task { await store.reload() }
+                    Task { await store.reload(); AppToastCenter.shared.show("账单已刷新") }
                 }
             } else if recent.isEmpty && store.loaded {
                 Text("暂无账单数据")
@@ -157,7 +158,7 @@ struct ShowerBillsView: View {
             }
 
             if !recent.isEmpty, let error = store.billsError {
-                Button(error) { Task { await store.reload() } }
+                Button(error) { Task { await store.reload(); AppToastCenter.shared.show("账单已刷新") } }
                     .font(.system(size: 12))
             }
         } header: {
@@ -203,6 +204,7 @@ struct ShowerBillsView: View {
                         .foregroundStyle(colors.danger)
                         .monospacedDigit()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

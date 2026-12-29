@@ -1,5 +1,13 @@
 # Changelog (Developer)
 
+## v1.7.0 (build 17) - 2026-12-29
+- **课程外观自定义**: 新增 `CourseCustomization` / `CourseCustomizationStore`（按原始课名持久化颜色、课名备注、按原教室分别设置的 `roomAliases`，兼容旧版单教室 `roomName` 迁移）；新增「我的 → 详细设置 → 外观与个性化 → 课表」`CourseAppearanceView` 与分页半屏弹窗 `CourseCustomizationSheet`（原生 segmented「备注 / 颜色」，底部「圆盘调色器 / 格子调色器」，HSV 圆盘与 7×7 网格；弹窗高度随内容与教室数量自适应，内容超出可用高度时启用内部滚动）。课表 `TimetableView` 与桌面小组件快照同步应用自定义颜色、课名与教室备注，浅色自定义配色自动切换深色文字。
+- **我的页统一注册表与全页搜索**: 将详细设置、账号管理、学生等级卡、小组件、帮助、联系与关于等页面/行抽象为 `DetailedSettingsRegistry`、`MinePageRegistry`、`AccountRegistry`、`LevelCardRegistry`、`WidgetRegistry`、`HelpRegistry`、`ContactRegistry`、`AboutRegistry`，搜索索引 `MineSearchRegistry` 由注册表统一生成并覆盖整个「我的」页；页面标题、图标、路由与搜索锚点复用同一数据源。
+- **快递取件快捷指令**: 新增 `ExpressPickupShortcutPage`（4 步分页图文教程，使用 `ShortcutGuideStep1`~`ShortcutGuideStep4` 资源）与设置页入口；移除拼多多取件小组件（`WtsPddParcel`）及相关 `WtsWidgetKind` 定义、样式与小组件配置。
+- **洗刷刷余额登录后立即刷新**: 修复旧版遗留问题：初次登录或被挤下线重新登录后，生活页洗刷刷卡片余额不会立即刷新，需进入设备页或下拉刷新才会更新；`startShowerServices(refreshBalancesImmediately:)` 在登录/重登分支立即拉取最新钱包余额并刷新账单，冷启动保持统一静默刷新节流。
+- **弹窗交互修复**: 修复旧版半屏弹窗关闭后立即重新打开偶发变全屏的问题（`CourseAppearanceTarget` / `WidgetEditorTarget` / 成绩 / 考试 / 刷新差异 / 电量等弹窗使用唯一标识并重置 detent）；修复旧版许多半屏弹窗行点击空白区域无效的问题，相关行统一扩展全宽 `contentShape` 与可点击区域。
+- **刷新提示与日志确认**: 成绩、考试、账单、设备重扫、宿舍电费、生活页下拉刷新等补充统一 Toast 提示；运行日志「清空」改为先弹二次确认 Alert，避免误删。
+
 ## v1.6.3 (build 16) - 2026-12-26
 - **节日提醒（8 个节日）**: 新增 `Shared/FestivalCalendar.swift`（2024–2060 日期表：春节/元宵/端午/中秋取自系统中国历且闰月不计入，清明/冬至按太阳视黄经 15°/270° 的交节时刻落在北京时间哪一天，已用高精度星历逐年复核）与 `Views/GreetingPrompt.swift`（`GreetingPromptCenter` 统一状态机 + `GreetingCardModal` 通用弹窗）。节日无需登录、按「节日 + 自然年」弹出即记已读；生日祝福逻辑原样保留（学号 + 自然年、关闭时记已读、2/29 补 2/28）；同一天同时命中时生日优先，关闭后再判定一次。节日卡按 9:16 全幅 312×555，文案一句一行并保留「— 上了个学 App」落款；8 张底图压缩为 JPEG（935×1665，合计约 3 MB）。
 - **抠图模型随包内置并量化**: MobileSAM CoreML 模型（`mobile_sam_encoder.mlmodelc` / `mobile_sam_decoder.mlmodelc` / `mobile_sam_prompt_encoder_weights.json`）内置于 `WentToSchool/Resources/MobileSAM/`；移除 OSS + GitHub 下载流程、纯 Swift ZIP 解压器与下载阶段视图，设置页「清除本地抠图模型」入口一并移除；`MobileSAMModel.removeLegacyDownloadedModel()` 在 App 启动时清理旧版从云端拉取的 `Application Support/MobileSAM` 与 staging 残留目录。

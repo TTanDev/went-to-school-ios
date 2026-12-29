@@ -243,7 +243,9 @@ struct MainRootView: View {
             widgets: widgets,
             scenePhase: scenePhase,
             wireProviders: wireShowerProviders,
-            startServices: startShowerServices,
+            startServices: { refreshBalancesImmediately in
+                await startShowerServices(refreshBalancesImmediately: refreshBalancesImmediately)
+            },
             resetNavigation: { lifePath = NavigationPath() },
             consumeNotificationDestination: consumeNotificationDestination,
             consumeWidgetNavigation: consumeWidgetNavigation,
@@ -333,15 +335,15 @@ struct MainRootView: View {
         deduct.onBillsChanged = { [weak store] in Task { await store?.reload(afterCurrent: true) } }
     }
 
-    private func startShowerServices() async {
+    private func startShowerServices(refreshBalancesImmediately: Bool = false) async {
         flow.resetForCurrentSession()
         wireShowerProviders()
         store.resetForCurrentSession()
         kickWatch.start()
         flow.startOrderWatch()
         // 余额/账单、个人信息、未支付账单并行拉取，不再互相阻塞
-        // 余额交给统一静默刷新通道，账单/待补扣/账户资料在这里照常拉取
-        async let billsLoad: Void = store.loadIfNeeded(refreshBalances: false)
+        // 初次登录与重新登录必须立即拉取余额；冷启动仍交给统一静默刷新通道
+        async let billsLoad: Void = store.loadIfNeeded(refreshBalances: refreshBalancesImmediately)
         async let profileLoad: Void = store.loadProfileIfNeeded()
         async let unpaidLoad: Void = deduct.load()
         async let settleLoad = flow.reconcileSettlements()
@@ -610,7 +612,7 @@ private struct ShowerLifecycleModifier: ViewModifier {
     let scenePhase: ScenePhase
 
     let wireProviders: () -> Void
-    let startServices: () async -> Void
+    let startServices: (Bool) async -> Void
     let resetNavigation: () -> Void
     let consumeNotificationDestination: () -> Void
     let consumeWidgetNavigation: () -> Bool
@@ -627,13 +629,13 @@ private struct ShowerLifecycleModifier: ViewModifier {
                 flow.refreshInUseNotifications()
                 wireProviders()
                 if session.isLoggedIn {
-                    await startServices()
+                    await startServices(false)
                 }
             }
             .onChange(of: session.isLoggedIn) { _, loggedIn in
                 if loggedIn {
                     store.resetForCurrentSession()
-                    Task { await startServices() }
+                    Task { await startServices(true) }
                 } else {
                     kickWatch.stop()
                     flow.reset()

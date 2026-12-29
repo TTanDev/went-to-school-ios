@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 import PhotosUI
 import WidgetKit
 import CoreMotion
@@ -10,6 +11,7 @@ enum MineDestination: Hashable {
     case accountManagement
     case ecardQueryMode
     case detailedSettings
+    case courseAppearance
     case studentLevelCardSettings
     case widgetSettings
     case helpFeedback
@@ -95,6 +97,7 @@ struct MineView: View {
     @State private var resultMessage = ""
     @State private var refreshingAllAcademic = false
     @State private var showDiff = false
+    @State private var diffDetent: PresentationDetent = .medium
     @State private var pendingDiff: TimetableDiff?
     @State private var diffForSheet: TimetableDiff?
     @StateObject private var searchNav = MineSearchNavigator()
@@ -105,7 +108,7 @@ struct MineView: View {
     @FocusState private var searchFieldFocused: Bool
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.0"
     }
 
     private var accountSummaryText: String {
@@ -178,11 +181,12 @@ struct MineView: View {
             } message: {
                 Text(resultMessage)
             }
-            .sheet(isPresented: $showDiff) {
+            .sheet(isPresented: $showDiff, onDismiss: { diffDetent = .medium }) {
                 if let diff = diffForSheet {
                     RefreshDiffSheet(diff: diff) { showDiff = false }
-                        .presentationDetents([.medium, .large])
+                        .presentationDetents([.medium, .large], selection: $diffDetent)
                         .presentationDragIndicator(.visible)
+                        .onAppear { diffDetent = .medium }
                 }
             }
             .onChange(of: showDiff) { _, presented in
@@ -201,6 +205,9 @@ struct MineView: View {
                     EcardLoginView(initialMode: nil, embeddedInNavigation: true)
                 case .detailedSettings:
                     DetailedSettingsView()
+                        .environmentObject(searchNav)
+                case .courseAppearance:
+                    CourseAppearanceView()
                         .environmentObject(searchNav)
                 case .studentLevelCardSettings:
                     StudentLevelCardSettingsView()
@@ -487,12 +494,12 @@ struct MineView: View {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .fill(Color.accentColor.opacity(0.14))
                             .frame(width: 38, height: 38)
-                        Image(systemName: "person.2.fill")
+                        Image(systemName: MinePageRegistry.account.symbol ?? "person.2.fill")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Color.accentColor)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("账号管理")
+                        Text(MinePageRegistry.account.title)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                         Text(accountSummaryText)
@@ -522,9 +529,12 @@ struct MineView: View {
         Button {
             Task { await refreshAllAcademic() }
         } label: {
-            HStack {
-                Label("刷新教务数据", systemImage: "arrow.clockwise")
-                Spacer()
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 8)
                 if refreshingAllAcademic || model.busy || model.gradesBusy || model.examsBusy {
                     ProgressView()
                 } else if model.silentRefreshing {
@@ -532,6 +542,8 @@ struct MineView: View {
                         .font(.footnote)
                         .foregroundStyle(.tertiary)
                 }
+                Text("刷新教务数据")
+                    .foregroundStyle(Color.accentColor)
             }
         }
         .disabled(refreshingAllAcademic || model.isRefreshing || model.gradesBusy || model.examsBusy)
@@ -594,6 +606,7 @@ struct MineView: View {
 
         resultMessage = lines.joined(separator: "\n")
         showResult = true
+        AppToastCenter.shared.show("教务数据已刷新")
     }
 
     @ViewBuilder
@@ -616,6 +629,8 @@ struct MineView: View {
                         Label("上次更新", systemImage: "arrow.clockwise.circle")
                             .foregroundStyle(.primary)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
             } else {
                 LabeledContent("上次更新", value: timetable.updatedAt.formatted(
@@ -629,11 +644,13 @@ struct MineView: View {
     private var moreSection: some View {
         Section("更多") {
             NavigationLink(value: MineDestination.detailedSettings) {
-                Label("详细设置", systemImage: "gearshape")
+                Label(MinePageRegistry.settings.title,
+                      systemImage: MinePageRegistry.settings.symbol ?? "gearshape")
             }
 
             NavigationLink(value: MineDestination.helpFeedback) {
-                Label("帮助与反馈", systemImage: "questionmark.circle")
+                Label(MinePageRegistry.help.title,
+                      systemImage: MinePageRegistry.help.symbol ?? "questionmark.circle")
             }
 
             NavigationLink(value: MineDestination.versionInfo) {
@@ -648,7 +665,8 @@ struct MineView: View {
                             .foregroundStyle(.secondary)
                     }
                 } label: {
-                    Label("关于上了个学", systemImage: "info.circle")
+                    Label(MinePageRegistry.about.title,
+                          systemImage: MinePageRegistry.about.symbol ?? "info.circle")
                 }
             }
         }
@@ -685,7 +703,7 @@ private struct AccountManagementView: View {
                 ecardAccountSection
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("账号管理")
+            .navigationTitle(MinePageRegistry.account.title)
             .navigationBarTitleDisplayMode(.inline)
             .task(id: searchNav.revision) {
                 guard let anchor = searchNav.targetAnchor, anchor.hasPrefix("acct_") else { return }
@@ -731,7 +749,7 @@ private struct AccountManagementView: View {
     }
 
     private var jwxtAccountSection: some View {
-        Section("教务系统账号") {
+        Section(AccountRegistry.jwxt.title) {
             if model.hasCredential, let timetable = model.timetable {
                 LabeledContent {
                     Text(timetable.studentNo)
@@ -747,16 +765,18 @@ private struct AccountManagementView: View {
                 Button {
                     showJwxtLogin = true
                 } label: {
-                    Label("登录教务账号", systemImage: "person.badge.key")
+                    Label("登录教务账号", systemImage: AccountRegistry.jwxt.symbol ?? "person.badge.key")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .mineSearchAnchor("acct_jwxt", nav: searchNav)
+                .mineSearchAnchor(AccountRegistry.jwxt.uiAnchor, nav: searchNav)
             }
         }
-        .id("acct_jwxt")
+        .id(AccountRegistry.jwxt.uiAnchor)
     }
 
     private var quzhiAccountSection: some View {
-        Section("趣智校园账号") {
+        Section(AccountRegistry.quzhi.title) {
             if session.isLoggedIn {
                 if !store.profileLoaded {
                     ForEach(["姓名", "手机号", "学校"], id: \.self) { label in
@@ -799,20 +819,23 @@ private struct AccountManagementView: View {
                 Button {
                     showQuzhiLogin = true
                 } label: {
-                    Label("登录趣智校园", systemImage: "drop.circle")
+                    Label("登录趣智校园", systemImage: AccountRegistry.quzhi.symbol ?? "drop.circle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .mineSearchAnchor("acct_quzhi", nav: searchNav)
+                .mineSearchAnchor(AccountRegistry.quzhi.uiAnchor, nav: searchNav)
             }
         }
-        .id("acct_quzhi")
+        .id(AccountRegistry.quzhi.uiAnchor)
     }
 
     private var ecardAccountSection: some View {
         Section("缴费一卡通账号") {
             NavigationLink(value: MineDestination.ecardQueryMode) {
-                LabeledContent("查询方式", value: ecard.queryMode == .publicQuery ? "免登录" : "登录查询")
+                LabeledContent(AccountRegistry.ecardMode.title,
+                               value: ecard.queryMode == .publicQuery ? "免登录" : "登录查询")
             }
-            .mineSearchAnchor("acct_ecard_mode", nav: searchNav)
+            .mineSearchAnchor(AccountRegistry.ecardMode.uiAnchor, nav: searchNav)
 
             if ecard.queryMode == .login {
                 LabeledContent("学号", value: ecard.isLoggedIn ? ecard.username : "未登录")
@@ -831,13 +854,437 @@ private struct AccountManagementView: View {
                             .foregroundStyle(.tertiary)
                     }
                 } label: {
-                    Text("宿舍号")
+                    Text(AccountRegistry.ecardRoom.title)
                         .foregroundStyle(.primary)
                 }
             }
             .buttonStyle(.plain)
-            .mineSearchAnchor("acct_ecard_room", nav: searchNav)
+            .mineSearchAnchor(AccountRegistry.ecardRoom.uiAnchor, nav: searchNav)
         }
+    }
+}
+
+// MARK: - 详细设置统一注册表（页面行 + 搜索索引唯一数据源）
+
+private enum DetailedSettingID: String {
+    case firstWeek = "set_first_week"
+    case silentTimetable = "set_silent_timetable"
+    case silentBalance = "set_silent_balance"
+    case silentElectricity = "set_silent_electricity"
+    case appearance = "set_appearance"
+    case trend = "set_trend"
+    case courseAppearance = "set_course_appearance"
+    case levelCard = "set_level_card"
+    case widgets = "set_widgets"
+    case notify = "set_notify"
+    case liveActivity = "set_live_activity"
+}
+
+private struct DetailedSettingItem: Identifiable {
+    let id: DetailedSettingID
+    /// 页面上显示的行标题
+    let title: String
+    /// 搜索结果标题；nil 时复用页面标题（如静默刷新项需要补充说明）
+    var searchTitle: String? = nil
+    /// 复用设置行自身的图标，页面行和搜索结果共用
+    let icon: String?
+    let keywords: [String]
+    let route: [MineDestination]
+    var subpageTitle: String? = nil
+    var expandNotifyDetail: Bool = false
+
+    var searchDisplayTitle: String { searchTitle ?? title }
+}
+
+private struct DetailedSettingSection: Identifiable {
+    let title: String
+    var footer: String? = nil
+    let items: [DetailedSettingItem]
+    var id: String { title }
+}
+
+private enum DetailedSettingsRegistry {
+    static let sections: [DetailedSettingSection] = [
+        DetailedSettingSection(title: "课表设置", items: [
+            DetailedSettingItem(
+                id: .firstWeek,
+                title: "第一周周一",
+                icon: "calendar.badge.clock",
+                keywords: ["开学", "周次", "学期", "课表设置", "校准"],
+                route: [.detailedSettings]
+            )
+        ]),
+        DetailedSettingSection(title: "打开时静默刷新", footer: "关闭后只能手动刷新", items: [
+            DetailedSettingItem(
+                id: .silentTimetable,
+                title: "教务课程表",
+                searchTitle: "教务课程表（打开时静默刷新）",
+                icon: "calendar",
+                keywords: ["静默刷新", "自动刷新", "课表"],
+                route: [.detailedSettings]
+            ),
+            DetailedSettingItem(
+                id: .silentBalance,
+                title: "趣智校园余额",
+                searchTitle: "趣智校园余额（打开时静默刷新）",
+                icon: "drop.fill",
+                keywords: ["静默刷新", "自动刷新", "余额", "洗刷刷"],
+                route: [.detailedSettings]
+            ),
+            DetailedSettingItem(
+                id: .silentElectricity,
+                title: "宿舍电费",
+                searchTitle: "宿舍电费（打开时静默刷新）",
+                icon: "bolt.fill",
+                keywords: ["静默刷新", "自动刷新", "电费", "电量"],
+                route: [.detailedSettings]
+            )
+        ]),
+        DetailedSettingSection(title: "外观与个性化", items: [
+            DetailedSettingItem(
+                id: .appearance,
+                title: "外观主题",
+                icon: "circle.lefthalf.filled",
+                keywords: ["主题", "深色", "浅色", "暗黑", "跟随系统", "夜间模式"],
+                route: [.detailedSettings]
+            ),
+            DetailedSettingItem(
+                id: .trend,
+                title: "显示洗浴消费趋势",
+                icon: "chart.xyaxis.line",
+                keywords: ["消费趋势", "洗浴", "折线图", "统计", "账单"],
+                route: [.detailedSettings]
+            ),
+            DetailedSettingItem(
+                id: .courseAppearance,
+                title: "课表",
+                icon: "calendar",
+                keywords: ["课表", "课程颜色", "课程备注", "教室备注", "备注", "改色", "调色盘"],
+                route: [.detailedSettings, .courseAppearance],
+                subpageTitle: "课表"
+            ),
+            DetailedSettingItem(
+                id: .levelCard,
+                title: "学生等级卡",
+                icon: "person.text.rectangle",
+                keywords: ["等级卡", "会员卡", "3D卡片", "白银", "浅金", "深金", "Lv1", "Lv2", "Lv3"],
+                route: [.detailedSettings, .studentLevelCardSettings],
+                subpageTitle: "学生等级卡"
+            ),
+            DetailedSettingItem(
+                id: .widgets,
+                title: "小组件",
+                icon: "square.grid.2x2",
+                keywords: ["桌面小组件", "挂件", "自定义背景", "文字颜色", "添加小组件"],
+                route: [.detailedSettings, .widgetSettings],
+                subpageTitle: "小组件"
+            )
+        ]),
+        DetailedSettingSection(title: "通知与实时活动", items: [
+            DetailedSettingItem(
+                id: .notify,
+                title: "用水状态通知",
+                icon: nil,
+                keywords: ["通知", "推送", "用水", "计时"],
+                route: [.detailedSettings]
+            ),
+            DetailedSettingItem(
+                id: .liveActivity,
+                title: "实时活动（灵动岛）",
+                icon: nil,
+                keywords: ["灵动岛", "实时活动", "锁屏", "岛"],
+                route: [.detailedSettings],
+                subpageTitle: "详细设置",
+                expandNotifyDetail: true
+            )
+        ])
+    ]
+
+    static let allItems: [DetailedSettingItem] = sections.flatMap(\.items)
+
+    static func item(_ id: DetailedSettingID) -> DetailedSettingItem {
+        allItems.first { $0.id == id } ?? allItems[0]
+    }
+
+    static var searchEntries: [MineSearchEntry] {
+        sections.flatMap { section in
+            section.items.map { item in
+                let breadcrumb = "我的 › 详细设置 › \(section.title)"
+                    + (item.subpageTitle.map { " › \($0)" } ?? "")
+                return MineSearchEntry(
+                    id: item.id.rawValue,
+                    title: item.searchDisplayTitle,
+                    breadcrumb: breadcrumb,
+                    keywords: item.keywords,
+                    symbol: item.icon,
+                    route: item.route,
+                    anchor: item.route.count > 1 ? nil : item.id.rawValue,
+                    expandNotifyDetail: item.expandNotifyDetail
+                )
+            }
+        }
+    }
+}
+
+// MARK: - 「我的」全页统一注册表（页面行 + 搜索索引唯一数据源）
+
+private struct MineRegistryRow: Identifiable {
+    let id: String
+    let title: String
+    var searchTitle: String?
+    let symbol: String?
+    let keywords: [String]
+    let route: [MineDestination]
+    let anchor: String?
+    let breadcrumb: String
+    var pageAnchor: String?
+    var expandNotifyDetail: Bool
+
+    init(id: String,
+         title: String,
+         searchTitle: String? = nil,
+         symbol: String? = nil,
+         keywords: [String],
+         route: [MineDestination],
+         anchor: String? = nil,
+         breadcrumb: String,
+         pageAnchor: String? = nil,
+         expandNotifyDetail: Bool = false) {
+        self.id = id
+        self.title = title
+        self.searchTitle = searchTitle
+        self.symbol = symbol
+        self.keywords = keywords
+        self.route = route
+        self.anchor = anchor
+        self.breadcrumb = breadcrumb
+        self.pageAnchor = pageAnchor
+        self.expandNotifyDetail = expandNotifyDetail
+    }
+
+    var entryTitle: String { searchTitle ?? title }
+    var uiAnchor: String { pageAnchor ?? anchor ?? id }
+
+    var searchEntry: MineSearchEntry {
+        MineSearchEntry(
+            id: id,
+            title: entryTitle,
+            breadcrumb: breadcrumb,
+            keywords: keywords,
+            symbol: symbol,
+            route: route,
+            anchor: anchor,
+            expandNotifyDetail: expandNotifyDetail
+        )
+    }
+}
+
+private enum MinePageRegistry {
+    static let account = MineRegistryRow(
+        id: "p_account", title: "账号管理", symbol: "person.2.fill",
+        keywords: ["账号", "登录", "退出", "切换账号"],
+        route: [.accountManagement], breadcrumb: "我的 › 账号管理"
+    )
+    static let settings = MineRegistryRow(
+        id: "p_settings", title: "详细设置", symbol: "gearshape",
+        keywords: ["设置", "偏好", "配置"],
+        route: [.detailedSettings], breadcrumb: "我的 › 详细设置"
+    )
+    static let help = MineRegistryRow(
+        id: "p_help", title: "帮助与反馈", symbol: "questionmark.circle",
+        keywords: ["帮助", "反馈", "问题", "排查"],
+        route: [.helpFeedback], breadcrumb: "我的 › 帮助与反馈"
+    )
+    static let about = MineRegistryRow(
+        id: "p_about", title: "关于上了个学", symbol: "info.circle",
+        keywords: ["关于", "版本", "作者"],
+        route: [.versionInfo], breadcrumb: "我的 › 关于上了个学"
+    )
+    static let pages = [account, settings, help, about]
+}
+
+private enum AccountRegistry {
+    static let jwxt = MineRegistryRow(
+        id: "i_jwxt", title: "教务系统账号", symbol: "person.badge.key",
+        keywords: ["教务", "课表", "学号", "班级", "记住密码", "登录教务"],
+        route: [.accountManagement], anchor: "acct_jwxt", breadcrumb: "我的 › 账号管理"
+    )
+    static let quzhi = MineRegistryRow(
+        id: "i_quzhi", title: "趣智校园账号", symbol: "drop.circle",
+        keywords: ["趣智", "洗刷刷", "洗澡", "热水器", "手机号"],
+        route: [.accountManagement], anchor: "acct_quzhi", breadcrumb: "我的 › 账号管理"
+    )
+    static let ecardMode = MineRegistryRow(
+        id: "i_ecard_mode", title: "查询方式", searchTitle: "缴费一卡通查询方式",
+        symbol: nil, keywords: ["一卡通", "电费", "免登录", "登录查询", "查询方式"],
+        route: [.accountManagement, .ecardQueryMode], anchor: nil,
+        breadcrumb: "我的 › 账号管理 › 缴费一卡通", pageAnchor: "acct_ecard_mode"
+    )
+    static let ecardRoom = MineRegistryRow(
+        id: "i_ecard_room", title: "宿舍号", symbol: nil,
+        keywords: ["宿舍", "房号", "电费", "修改宿舍号"],
+        route: [.accountManagement], anchor: "acct_ecard_room",
+        breadcrumb: "我的 › 账号管理 › 缴费一卡通账号"
+    )
+    static let rows = [jwxt, quzhi, ecardMode, ecardRoom]
+}
+
+private enum LevelCardRegistry {
+    static let toggle = MineRegistryRow(
+        id: "i_level_card_toggle", title: "显示学生等级卡", symbol: nil,
+        keywords: ["开关", "隐藏等级卡", "关闭等级卡", "3D卡片"],
+        route: [.detailedSettings, .studentLevelCardSettings], anchor: "card_toggle",
+        breadcrumb: "我的 › 详细设置 › 学生等级卡"
+    )
+    static let avatar = MineRegistryRow(
+        id: "i_level_card_avatar", title: "更换人物图片", symbol: "photo.on.rectangle.angled",
+        keywords: ["自定义人物", "动图", "GIF", "PNG", "头像", "立绘", "恢复默认"],
+        route: [.detailedSettings, .studentLevelCardSettings], anchor: "card_avatar",
+        breadcrumb: "我的 › 详细设置 › 学生等级卡"
+    )
+    static let rows = [toggle, avatar]
+}
+
+private enum WidgetRegistry {
+    static let widgetRows: [MineRegistryRow] = WtsWidgetKind.allCases.map { kind in
+        MineRegistryRow(
+            id: widgetSearchID(for: kind),
+            title: widgetSearchTitle(for: kind),
+            symbol: kind.symbol,
+            keywords: widgetKeywords(for: kind),
+            route: [.detailedSettings, .widgetSettings],
+            anchor: "widget_\(kind.rawValue)",
+            breadcrumb: "我的 › 详细设置 › 小组件"
+        )
+    }
+    static let rowByKind: [WtsWidgetKind: MineRegistryRow] = Dictionary(
+        uniqueKeysWithValues: zip(WtsWidgetKind.allCases, widgetRows)
+    )
+    static let express = MineRegistryRow(
+        id: "i_w_express", title: "快递取件快捷指令", symbol: "shippingbox.fill",
+        keywords: ["快递", "取件", "快捷指令", "拼多多", "添加桌面"],
+        route: [.detailedSettings, .widgetSettings], anchor: "widget_express_shortcut",
+        breadcrumb: "我的 › 详细设置 › 小组件"
+    )
+    static let mode = MineRegistryRow(
+        id: "i_w_mode", title: "小号课表显示模式", symbol: nil,
+        keywords: ["课表小组件显示", "智能切换", "始终下节课", "精简列表"],
+        route: [.detailedSettings, .widgetSettings], anchor: "widget_mode",
+        breadcrumb: "我的 › 详细设置 › 小组件 › 课表小组件显示"
+    )
+    static let rows = [express, mode]
+
+    static func row(for kind: WtsWidgetKind) -> MineRegistryRow {
+        rowByKind[kind] ?? widgetRows[0]
+    }
+
+    static var searchEntries: [MineSearchEntry] {
+        (widgetRows + rows).map(\.searchEntry)
+    }
+
+    private static func widgetSearchID(for kind: WtsWidgetKind) -> String {
+        switch kind {
+        case .kcbSmall: return "i_w_kcb_s"
+        case .kcbMedium: return "i_w_kcb_m"
+        case .electricity: return "i_w_elec"
+        case .showerCompact: return "i_w_shower_s"
+        case .showerMulti: return "i_w_shower_m"
+        }
+    }
+
+    private static func widgetSearchTitle(for kind: WtsWidgetKind) -> String {
+        switch kind {
+        case .kcbSmall, .kcbMedium: return kind.displayName
+        case .electricity, .showerCompact, .showerMulti: return "\(kind.displayName)（小组件）"
+        }
+    }
+
+    private static func widgetKeywords(for kind: WtsWidgetKind) -> [String] {
+        switch kind {
+        case .kcbSmall: return ["课表小组件", "2x2", "自定义背景", "文字颜色"]
+        case .kcbMedium: return ["课表小组件", "4x2", "中号", "自定义背景"]
+        case .electricity: return ["电费小组件", "电量", "2x2", "自定义背景"]
+        case .showerCompact: return ["洗刷刷", "开阀", "热水器", "2x2", "自定义背景"]
+        case .showerMulti: return ["洗刷刷", "余额", "账单", "4x2", "自定义背景"]
+        }
+    }
+}
+
+private enum HelpRegistry {
+    static let logs = MineRegistryRow(
+        id: "i_logs", title: "运行日志", symbol: "doc.text",
+        keywords: ["日志", "导出", "报错", "wtslog"],
+        route: [.helpFeedback], anchor: "help_logs", breadcrumb: "我的 › 帮助与反馈"
+    )
+    static let contact = MineRegistryRow(
+        id: "p_contact", title: "联系我们", symbol: "envelope.open",
+        keywords: ["联系", "开发者", "微信", "邮箱"],
+        route: [.helpFeedback, .contactUs], anchor: nil,
+        breadcrumb: "我的 › 帮助与反馈 › 联系我们", pageAnchor: "help_contact"
+    )
+    static let rows = [logs, contact]
+}
+
+private enum ContactRegistry {
+    static let wechat = MineRegistryRow(
+        id: "i_wechat", title: "微信二维码", symbol: nil,
+        keywords: ["微信", "扫码", "反馈", "联系开发者"],
+        route: [.helpFeedback, .contactUs], anchor: "contact_wechat",
+        breadcrumb: "我的 › 帮助与反馈 › 联系我们"
+    )
+    static let email = MineRegistryRow(
+        id: "i_email", title: "发送邮件", symbol: "envelope",
+        keywords: ["邮箱", "邮件", "email", "反馈"],
+        route: [.helpFeedback, .contactUs], anchor: "contact_email",
+        breadcrumb: "我的 › 帮助与反馈 › 联系我们"
+    )
+    static let rows = [wechat, email]
+}
+
+private enum AboutRegistry {
+    static let version = MineRegistryRow(
+        id: "i_version", title: "当前版本", symbol: nil,
+        keywords: ["版本号", "build"],
+        route: [.versionInfo], anchor: "about_version",
+        breadcrumb: "我的 › 关于上了个学 › 应用信息"
+    )
+    static let featureIntro = MineRegistryRow(
+        id: "p_feature_intro", title: "功能介绍", symbol: nil,
+        keywords: ["历史版本", "更新日志", "更新说明", "版本记录"],
+        route: [.versionInfo, .featureIntro], anchor: nil,
+        breadcrumb: "我的 › 关于上了个学 › 功能介绍", pageAnchor: "about_feature_intro"
+    )
+    static let privacy = MineRegistryRow(
+        id: "p_privacy", title: "隐私说明", symbol: nil,
+        keywords: ["隐私", "权限", "清单", "免责", "开源"],
+        route: [.versionInfo, .privacyNotice], anchor: nil,
+        breadcrumb: "我的 › 关于上了个学 › 隐私说明", pageAnchor: "about_privacy"
+    )
+    static let star = MineRegistryRow(
+        id: "i_star", title: "为 App 点颗星", symbol: nil,
+        keywords: ["GitHub", "Star", "点星", "开源仓库"],
+        route: [.versionInfo], anchor: "about_star",
+        breadcrumb: "我的 › 关于上了个学 › 应用信息"
+    )
+    static let checkUpdate = MineRegistryRow(
+        id: "i_check_update", title: "检查更新", symbol: "arrow.triangle.2.circlepath",
+        keywords: ["更新", "新版本", "升级", "下载"],
+        route: [.versionInfo], anchor: "about_check_update",
+        breadcrumb: "我的 › 关于上了个学"
+    )
+    static let rows = [version, featureIntro, privacy, star, checkUpdate]
+}
+
+private enum MineSearchRegistry {
+    static var searchEntries: [MineSearchEntry] {
+        MinePageRegistry.pages.map(\.searchEntry)
+            + AccountRegistry.rows.map(\.searchEntry)
+            + DetailedSettingsRegistry.searchEntries
+            + LevelCardRegistry.rows.map(\.searchEntry)
+            + WidgetRegistry.searchEntries
+            + HelpRegistry.rows.map(\.searchEntry)
+            + ContactRegistry.rows.map(\.searchEntry)
+            + AboutRegistry.rows.map(\.searchEntry)
     }
 }
 
@@ -865,12 +1312,24 @@ private struct DetailedSettingsView: View {
     var body: some View {
         ScrollViewReader { proxy in
             List {
-                if model.timetable != nil {
-                    timetableSettingsSection
+                ForEach(DetailedSettingsRegistry.sections) { section in
+                    if section.title != "课表设置" || model.timetable != nil {
+                        Section {
+                            ForEach(section.items.filter { $0.id != .liveActivity }) { item in
+                                detailedSettingRow(item)
+                            }
+                            if section.items.contains(where: { $0.id == .liveActivity }) {
+                                notifyExtraContent
+                            }
+                        } header: {
+                            Text(section.title)
+                        } footer: {
+                            if let footer = section.footer {
+                                Text(footer)
+                            }
+                        }
+                    }
                 }
-                silentRefreshSection
-                appearanceSection
-                notifySection
             }
             .listStyle(.insetGrouped)
             .navigationTitle("详细设置")
@@ -916,75 +1375,61 @@ private struct DetailedSettingsView: View {
         }
     }
 
-
-
     @ViewBuilder
-    private var timetableSettingsSection: some View {
-        if let timetable = model.timetable {
-            Section("课表设置") {
-                Button {
-                    showFirstWeek = true
-                } label: {
-                    LabeledContent {
-                        HStack(spacing: 6) {
-                            Text(model.hasFirstMondayOverride ? "手动" : "自动")
+    private func detailedSettingRow(_ item: DetailedSettingItem) -> some View {
+        switch item.id {
+        case .firstWeek:
+            Button {
+                showFirstWeek = true
+            } label: {
+                LabeledContent {
+                    HStack(spacing: 6) {
+                        Text(model.hasFirstMondayOverride ? "手动" : "自动")
+                            .foregroundStyle(Color.secondary)
+                        if model.hasFirstMondayOverride, let timetable = model.timetable {
+                            Text(timetable.firstMonday.formatted(.dateTime.year().month().day()))
                                 .foregroundStyle(Color.secondary)
-                            if model.hasFirstMondayOverride {
-                                Text(timetable.firstMonday.formatted(.dateTime.year().month().day()))
-                                    .foregroundStyle(Color.secondary)
-                            }
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.tertiary)
                         }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "calendar.badge.clock")
-                                .foregroundStyle(Color.accentColor)
-                            Text("第一周周一")
-                                .foregroundStyle(Color.primary)
-                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.tertiary)
                     }
+                } label: {
+                    settingLabel(item)
                 }
-                .mineSearchAnchor("set_first_week", nav: searchNav)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-        }
-    }
+            .mineSearchAnchor(item.id.rawValue, nav: searchNav)
 
-    private var silentRefreshSection: some View {
-        Section {
+        case .silentTimetable:
             Toggle(isOn: Binding(
                 get: { model.silentRefreshEnabled },
                 set: { model.update(silentRefreshEnabled: $0) }
             )) {
-                Label("教务课程表", systemImage: "calendar")
+                settingLabel(item)
             }
-            .mineSearchAnchor("set_silent_timetable", nav: searchNav)
+            .mineSearchAnchor(item.id.rawValue, nav: searchNav)
 
+        case .silentBalance:
             Toggle(isOn: $balanceSilentEnabled) {
-                Label("趣智校园余额", systemImage: "drop.fill")
+                settingLabel(item)
             }
             .onChange(of: balanceSilentEnabled) { _, value in
                 Prefs.silentRefreshBalance = value
             }
-            .mineSearchAnchor("set_silent_balance", nav: searchNav)
+            .mineSearchAnchor(item.id.rawValue, nav: searchNav)
 
+        case .silentElectricity:
             Toggle(isOn: Binding(
                 get: { ecard.silentRefreshEnabled },
                 set: { ecard.setSilentRefreshEnabled($0) }
             )) {
-                Label("宿舍电费", systemImage: "bolt.fill")
+                settingLabel(item)
             }
-            .mineSearchAnchor("set_silent_electricity", nav: searchNav)
-        } header: {
-            Text("打开时静默刷新")
-        } footer: {
-            Text("关闭后只能手动刷新")
-        }
-    }
+            .mineSearchAnchor(item.id.rawValue, nav: searchNav)
 
-    private var appearanceSection: some View {
-        Section("外观与个性化") {
+        case .appearance:
             Picker(selection: Binding(
                 get: { model.appearance },
                 set: { model.update(appearance: $0) }
@@ -993,80 +1438,81 @@ private struct DetailedSettingsView: View {
                     Label(item.label, systemImage: item.symbol).tag(item)
                 }
             } label: {
-                Label("外观主题", systemImage: "circle.lefthalf.filled")
+                settingLabel(item)
             }
-            .mineSearchAnchor("set_appearance", nav: searchNav)
+            .mineSearchAnchor(item.id.rawValue, nav: searchNav)
 
-            Toggle("显示洗浴消费趋势", isOn: $trendEnabled)
-                .onChange(of: trendEnabled) { _, v in Prefs.trendEnabled = v }
-                .mineSearchAnchor("set_trend", nav: searchNav)
-
-            NavigationLink(value: MineDestination.studentLevelCardSettings) {
-                Label("学生等级卡", systemImage: "person.text.rectangle")
+        case .trend:
+            Toggle(isOn: $trendEnabled) {
+                settingLabel(item)
             }
-            .mineSearchAnchor("set_level_card", nav: searchNav)
+            .onChange(of: trendEnabled) { _, v in Prefs.trendEnabled = v }
+            .mineSearchAnchor(item.id.rawValue, nav: searchNav)
 
-            NavigationLink(value: MineDestination.widgetSettings) {
-                Label("小组件", systemImage: "square.grid.2x2")
+        case .courseAppearance, .levelCard, .widgets:
+            if let destination = item.route.last {
+                NavigationLink(value: destination) {
+                    settingLabel(item)
+                }
+                .mineSearchAnchor(item.id.rawValue, nav: searchNav)
             }
-            .mineSearchAnchor("set_widgets", nav: searchNav)
-        }
-    }
 
-    private var notifySection: some View {
-        Section("通知与实时活动") {
-            Toggle("用水状态通知", isOn: $notifyEnabled)
-                .onChange(of: notifyEnabled) { _, value in
-                    Prefs.notifyEnabled = value
-                    if value {
-                        Task {
-                            _ = await notifications.requestPermission()
-                            notifications.settingsChanged()
-                        }
-                    } else {
+        case .notify:
+            Toggle(isOn: $notifyEnabled) {
+                settingLabel(item)
+            }
+            .onChange(of: notifyEnabled) { _, value in
+                Prefs.notifyEnabled = value
+                if value {
+                    Task {
+                        _ = await notifications.requestPermission()
                         notifications.settingsChanged()
                     }
-                }
-                .mineSearchAnchor("set_notify", nav: searchNav)
-
-            if notifyEnabled {
-                if let error = notifications.authorizationError {
-                    Text(error).font(.caption).foregroundStyle(colors.danger)
-                }
-                if notifications.permissionDenied || notifications.authorizationError != nil {
-                    Button("前往系统设置开启通知") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                    }
-                }
-
-                DisclosureGroup("详细设置", isExpanded: $notifyDetailExpanded) {
-                    Toggle("实时活动（灵动岛）", isOn: $liveActivityEnabled)
-                        .onChange(of: liveActivityEnabled) { _, v in
-                            Prefs.liveActivityEnabled = v
-                            if !v {
-                                ShowerActivityManager.shared.endAll()
-                            }
-                        }
-                        .mineSearchAnchor("set_live_activity", nav: searchNav)
+                } else {
+                    notifications.settingsChanged()
                 }
             }
+            .mineSearchAnchor(item.id.rawValue, nav: searchNav)
+
+        case .liveActivity:
+            Toggle(isOn: $liveActivityEnabled) {
+                settingLabel(item)
+            }
+            .onChange(of: liveActivityEnabled) { _, v in
+                Prefs.liveActivityEnabled = v
+                if !v {
+                    ShowerActivityManager.shared.endAll()
+                }
+            }
+            .mineSearchAnchor(item.id.rawValue, nav: searchNav)
         }
     }
 
-    private var widgetSection: some View {
-        Section {
-            Picker("课表小组件显示", selection: Binding(
-                get: { model.widgetMode },
-                set: { model.update(widgetMode: $0) }
-            )) {
-                ForEach(Array(AppModel.widgetModeLabels.enumerated()), id: \.offset) { index, label in
-                    Text(label).tag(index)
+    @ViewBuilder
+    private func settingLabel(_ item: DetailedSettingItem) -> some View {
+        if let icon = item.icon {
+            Label(item.title, systemImage: icon)
+        } else {
+            Text(item.title)
+        }
+    }
+
+    @ViewBuilder
+    private var notifyExtraContent: some View {
+        if notifyEnabled {
+            if let error = notifications.authorizationError {
+                Text(error).font(.caption).foregroundStyle(colors.danger)
+            }
+            if notifications.permissionDenied || notifications.authorizationError != nil {
+                Button("前往系统设置开启通知") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        openURL(url)
+                    }
                 }
             }
-        } header: {
-            Text("桌面小组件")
-        } footer: {
-            Text("长按桌面空白处 → 左上角 + → 搜索「上了个学」添加课程表或洗刷刷小组件")
+            DisclosureGroup("详细设置", isExpanded: $notifyDetailExpanded) {
+                detailedSettingRow(DetailedSettingsRegistry.item(.liveActivity))
+            }
         }
     }
 }
@@ -1086,7 +1532,8 @@ private struct HelpFeedbackView: View {
                         presentation.page = .log
                     } label: {
                         HStack {
-                            Label("运行日志", systemImage: "doc.text")
+                            Label(HelpRegistry.logs.title,
+                                  systemImage: HelpRegistry.logs.symbol ?? "doc.text")
                                 .foregroundStyle(.primary)
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -1094,18 +1541,19 @@ private struct HelpFeedbackView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    .mineSearchAnchor("help_logs", nav: searchNav)
+                    .mineSearchAnchor(HelpRegistry.logs.uiAnchor, nav: searchNav)
 
                     NavigationLink(value: MineDestination.contactUs) {
-                        Label("联系我们", systemImage: "envelope.open")
+                        Label(HelpRegistry.contact.title,
+                              systemImage: HelpRegistry.contact.symbol ?? "envelope.open")
                     }
-                    .mineSearchAnchor("help_contact", nav: searchNav)
+                    .mineSearchAnchor(HelpRegistry.contact.uiAnchor, nav: searchNav)
                 } footer: {
                     Text("遇到问题时，可先进入「运行日志」导出脱敏日志文件，再通过「联系我们」发送给开发者排查。")
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("帮助与反馈")
+            .navigationTitle(MinePageRegistry.help.title)
             .navigationBarTitleDisplayMode(.inline)
             .task(id: searchNav.revision) {
                 guard let anchor = searchNav.targetAnchor, anchor.hasPrefix("help_") else { return }
@@ -1166,9 +1614,9 @@ private struct ContactUsView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .mineSearchAnchor("contact_wechat", nav: searchNav)
+                    .mineSearchAnchor(ContactRegistry.wechat.uiAnchor, nav: searchNav)
                 } header: {
-                    Text("微信二维码")
+                    Text(ContactRegistry.wechat.title)
                 }
 
                 Section("邮箱联系") {
@@ -1184,11 +1632,12 @@ private struct ContactUsView: View {
                                     .foregroundStyle(Color.accentColor.opacity(0.7))
                             }
                         } label: {
-                            Label("发送邮件", systemImage: "envelope")
+                            Label(ContactRegistry.email.title,
+                                  systemImage: ContactRegistry.email.symbol ?? "envelope")
                                 .foregroundStyle(.primary)
                         }
                     }
-                    .mineSearchAnchor("contact_email", nav: searchNav)
+                    .mineSearchAnchor(ContactRegistry.email.uiAnchor, nav: searchNav)
                 }
             }
             .listStyle(.insetGrouped)
@@ -1231,11 +1680,11 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.0"
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "16"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "17"
     }
 
     var body: some View {
@@ -1261,21 +1710,21 @@ private struct VersionInfoView: View {
 
                 Section("应用信息") {
                     LabeledContent("作者", value: "TTan")
-                    LabeledContent("当前版本", value: "v\(shortVersion)")
-                        .mineSearchAnchor("about_version", nav: searchNav)
+                    LabeledContent(AboutRegistry.version.title, value: "v\(shortVersion)")
+                        .mineSearchAnchor(AboutRegistry.version.uiAnchor, nav: searchNav)
                     NavigationLink(value: MineDestination.featureIntro) {
-                        Text("功能介绍")
+                        Text(AboutRegistry.featureIntro.title)
                     }
-                    .mineSearchAnchor("about_feature_intro", nav: searchNav)
+                    .mineSearchAnchor(AboutRegistry.featureIntro.uiAnchor, nav: searchNav)
                     NavigationLink(value: MineDestination.privacyNotice) {
-                        Text("隐私说明")
+                        Text(AboutRegistry.privacy.title)
                     }
-                    .mineSearchAnchor("about_privacy", nav: searchNav)
+                    .mineSearchAnchor(AboutRegistry.privacy.uiAnchor, nav: searchNav)
                     Button {
                         openURL(AppUpdateMonitor.repoURL)
                     } label: {
                         HStack {
-                            Text("为 App 点颗星")
+                            Text(AboutRegistry.star.title)
                                 .foregroundStyle(.primary)
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -1283,7 +1732,7 @@ private struct VersionInfoView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    .mineSearchAnchor("about_star", nav: searchNav)
+                    .mineSearchAnchor(AboutRegistry.star.uiAnchor, nav: searchNav)
                 }
 
                 if let latest = updateMonitor.availableVersion {
@@ -1310,7 +1759,8 @@ private struct VersionInfoView: View {
                         Task { await checkForUpdates() }
                     } label: {
                         HStack {
-                            Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                            Label(AboutRegistry.checkUpdate.title,
+                                  systemImage: AboutRegistry.checkUpdate.symbol ?? "arrow.triangle.2.circlepath")
                             Spacer()
                             if checking {
                                 ProgressView()
@@ -1318,11 +1768,11 @@ private struct VersionInfoView: View {
                         }
                     }
                     .disabled(checking)
-                    .mineSearchAnchor("about_check_update", nav: searchNav)
+                    .mineSearchAnchor(AboutRegistry.checkUpdate.uiAnchor, nav: searchNav)
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("关于上了个学")
+            .navigationTitle(MinePageRegistry.about.title)
             .navigationBarTitleDisplayMode(.inline)
             .task(id: searchNav.revision) {
                 guard let anchor = searchNav.targetAnchor, anchor.hasPrefix("about_") else { return }
@@ -1746,6 +2196,725 @@ private struct FeatureIntroDetailView: View {
     }
 }
 
+// MARK: - 课表课程外观设置页（课程颜色 + 备注名）
+
+private struct CourseAppearanceTarget: Identifiable {
+    let id = UUID()
+    let name: String
+
+    init(name: String) {
+        self.name = name
+    }
+}
+
+private struct PendingCourseAliasSave {
+    let courseName: String
+    let displayName: String
+    let roomAliases: [String: String]
+}
+
+private struct CourseAppearanceView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var editingTarget: CourseAppearanceTarget?
+    @State private var pendingAliasSave: PendingCourseAliasSave?
+
+    private var courseNames: [String] {
+        guard let timetable = model.timetable else { return [] }
+        return Array(Set(timetable.slots.map(\.name))).sorted()
+    }
+
+    var body: some View {
+        Group {
+            if let timetable = model.timetable, !courseNames.isEmpty {
+                List {
+                    Section {
+                        ForEach(courseNames, id: \.self) { name in
+                            courseRow(name, timetable: timetable)
+                        }
+                    } header: {
+                        Text("课程")
+                    } footer: {
+                        Text("点击课程可修改格子颜色、课名备注与教室备注；备注会同步显示在课表和桌面小组件。")
+                    }
+                }
+                .listStyle(.insetGrouped)
+            } else {
+                ContentUnavailableView {
+                    Label("还没有课表", systemImage: "calendar")
+                } description: {
+                    Text("登录教务系统并同步课表后即可自定义课程颜色与备注")
+                }
+            }
+        }
+        .navigationTitle("课表")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editingTarget, onDismiss: commitPendingAliases) { target in
+            CourseCustomizationSheet(
+                courseName: target.name,
+                initial: model.customization(for: target.name),
+                onCommitAliases: { displayName, roomAliases in
+                    pendingAliasSave = PendingCourseAliasSave(
+                        courseName: target.name,
+                        displayName: displayName,
+                        roomAliases: roomAliases
+                    )
+                }
+            )
+            .environmentObject(model)
+            .id(target.id)
+        }
+    }
+
+    private func commitPendingAliases() {
+        guard let pending = pendingAliasSave else { return }
+        pendingAliasSave = nil
+        model.setCourseAliases(
+            displayName: pending.displayName,
+            roomAliases: pending.roomAliases,
+            for: pending.courseName
+        )
+    }
+
+    private func courseRow(_ name: String, timetable: Timetable) -> some View {
+        let palette = CoursePalette(timetable: timetable)
+        let custom = model.courseCustomizations[name]
+        let color = custom?.colorHex.flatMap { WidgetStyleStore.color(fromHex: $0) }
+            ?? palette.color(for: name, scheme: colorScheme)
+        let details: [String] = {
+            var result: [String] = []
+            if let d = custom?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !d.isEmpty {
+                result.append("课名备注：\(d)")
+            }
+            let aliases = custom?.normalizedRoomAliases ?? [:]
+            if !aliases.isEmpty {
+                let parts = aliases.keys.sorted().compactMap { aliases[$0] }
+                result.append("教室备注：\(parts.joined(separator: "、"))")
+            } else if let legacy = custom?.roomName?.trimmingCharacters(in: .whitespacesAndNewlines), !legacy.isEmpty {
+                result.append("教室备注：\(legacy)")
+            }
+            return result
+        }()
+        return Button {
+            editingTarget = CourseAppearanceTarget(name: name)
+        } label: {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 16, height: 16)
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    if !details.isEmpty {
+                        Text(details.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct CourseSheetTopBarHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+private struct CourseSheetPagesHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+private struct CourseSheetSegmentedControl: View {
+    let titles: [String]
+    let selectedIndex: Int
+    let onSelect: (Int) -> Void
+
+    var body: some View {
+        Picker(
+            "",
+            selection: Binding(
+                get: { selectedIndex },
+                set: { onSelect($0) }
+            )
+        ) {
+            ForEach(titles.indices, id: \.self) { index in
+                Text(titles[index]).tag(index)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+}
+
+private struct CourseCustomizationSheet: View {
+    let courseName: String
+    let onCommitAliases: (String, [String: String]) -> Void
+
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
+
+    private enum SheetPage {
+        case notes
+        case color
+    }
+
+    private enum PickerPage {
+        case wheel
+        case grid
+    }
+
+    private static let paletteHues: [Double] = [0.0, 0.083, 0.15, 0.33, 0.50, 0.60, 0.76]
+    private static let paletteShades: [Double] = [0.92, 0.84, 0.76, 0.68, 0.60, 0.52, 0.44]
+
+    @State private var selectedPage: SheetPage = .notes
+    @State private var pickerPage: PickerPage = .wheel
+    @State private var displayName: String
+    @State private var roomDrafts: [String: String] = [:]
+    @State private var topBarHeight: CGFloat = 32
+    @State private var didMeasureTopBar = false
+    @State private var pagesHeight: CGFloat = 350
+    @State private var didMeasurePages = false
+    @State private var keyboardHeight: CGFloat = 0
+    @State private var pickerHue: Double = 0
+    @State private var pickerSaturation: Double = 0
+    @State private var pickerBrightness: Double = 1
+    @FocusState private var focusedField: String?
+
+    private let paletteColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+
+    init(courseName: String, initial: CourseCustomization, onCommitAliases: @escaping (String, [String: String]) -> Void) {
+        self.courseName = courseName
+        self.onCommitAliases = onCommitAliases
+        _displayName = State(initialValue: initial.displayName ?? "")
+    }
+
+    private var custom: CourseCustomization {
+        model.courseCustomizations[courseName] ?? CourseCustomization()
+    }
+
+    private var defaultColor: Color {
+        CoursePalette(timetable: model.timetable).color(for: courseName, scheme: colorScheme)
+    }
+
+    private var effectiveColor: Color {
+        if let hex = custom.colorHex, let color = WidgetStyleStore.color(fromHex: hex) {
+            return color
+        }
+        return defaultColor
+    }
+
+    private var courseSlots: [ClassSlot] {
+        model.timetable?.slots.filter { $0.name == courseName } ?? []
+    }
+
+    private var originalRooms: [String] {
+        Array(Set(courseSlots.map(\.room).filter { !$0.isEmpty })).sorted()
+    }
+
+    private var originalTeachers: [String] {
+        Array(Set(courseSlots.map(\.teacher).filter { !$0.isEmpty })).sorted()
+    }
+
+    private var roomKeys: [String] {
+        var keys = originalRooms
+        let extra = (custom.roomAliases ?? [:]).keys
+            .filter { !$0.isEmpty && !keys.contains($0) }
+            .sorted()
+        keys.append(contentsOf: extra)
+        if keys.isEmpty { keys = [""] }
+        return keys
+    }
+
+    private var showsRoomLabels: Bool {
+        roomKeys.filter { !$0.isEmpty }.count > 1
+    }
+
+    private var contentHeight: CGFloat {
+        30 + topBarHeight + 14 + pagesHeight + 16
+    }
+
+    private var detentHeight: CGFloat {
+        let screenHeight = UIScreen.main.bounds.height
+        return min(max(340, contentHeight + 34), max(340, screenHeight - 96))
+    }
+
+    private var compactDetent: PresentationDetent {
+        .height(detentHeight)
+    }
+
+    private var needsPagesScroll: Bool {
+        let screenHeight = UIScreen.main.bounds.height
+        let visibleSheetHeight = min(detentHeight, screenHeight - keyboardHeight - 56)
+        let availablePagesHeight = visibleSheetHeight - (30 + topBarHeight + 14 + 16)
+        return pagesHeight > availablePagesHeight + 0.5
+    }
+
+    private var pagesStack: some View {
+        ZStack(alignment: .top) {
+            notesPage
+                .opacity(selectedPage == .notes ? 1 : 0)
+                .allowsHitTesting(selectedPage == .notes)
+                .accessibilityHidden(selectedPage != .notes)
+
+            colorPage
+                .opacity(selectedPage == .color ? 1 : 0)
+                .allowsHitTesting(selectedPage == .color)
+                .accessibilityHidden(selectedPage != .color)
+        }
+        .background(
+            GeometryReader { g in
+                Color.clear.preference(key: CourseSheetPagesHeightKey.self, value: g.size.height)
+            }
+        )
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            VStack(alignment: .leading, spacing: 14) {
+                topBar
+                    .background(
+                        GeometryReader { g in
+                            Color.clear.preference(key: CourseSheetTopBarHeightKey.self, value: g.size.height)
+                        }
+                    )
+
+                if needsPagesScroll {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        pagesStack
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                } else {
+                    pagesStack
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 30)
+            .padding(.bottom, 16)
+            .frame(width: proxy.size.width, alignment: .topLeading)
+        }
+        .ignoresSafeArea(.keyboard, edges: needsPagesScroll ? [] : .bottom)
+        .onPreferenceChange(CourseSheetTopBarHeightKey.self) { height in
+            guard height > 0, !didMeasureTopBar else { return }
+            didMeasureTopBar = true
+            topBarHeight = height
+        }
+        .onPreferenceChange(CourseSheetPagesHeightKey.self) { height in
+            guard height > 0, !didMeasurePages else { return }
+            didMeasurePages = true
+            pagesHeight = height
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+            if let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
+                keyboardHeight = frame.height
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardHeight = 0
+        }
+        .presentationDetents([compactDetent], selection: .constant(compactDetent))
+        .presentationDragIndicator(.visible)
+        .onAppear {
+            let saved = model.customization(for: courseName)
+            displayName = saved.displayName ?? ""
+            roomDrafts = initialRoomDrafts(from: saved)
+            selectedPage = .notes
+            pickerPage = .wheel
+            syncPicker(with: effectiveColor)
+        }
+        .onDisappear {
+            onCommitAliases(displayName, roomDrafts)
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            CourseSheetSegmentedControl(
+                titles: ["备注", "颜色"],
+                selectedIndex: selectedPage == .notes ? 0 : 1,
+                onSelect: { index in
+                    focusedField = nil
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        selectedPage = index == 0 ? .notes : .color
+                    }
+                }
+            )
+            .frame(maxWidth: .infinity)
+
+            Button {
+                focusedField = nil
+                dismiss()
+            } label: {
+                Text("完成")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.vertical, 6)
+                    .padding(.leading, 10)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var notesPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            headerCard
+            aliasSection
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var colorPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(effectiveColor)
+                    .frame(width: 24, height: 24)
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(courseName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text("格子颜色")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                if custom.colorHex != nil {
+                    Button("恢复默认配色") {
+                        model.resetCourseColor(for: courseName)
+                        syncPicker(with: defaultColor)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                }
+            }
+
+            Group {
+                if pickerPage == .wheel {
+                    VStack(spacing: 8) {
+                        CircularCourseColorWheel(
+                            hue: pickerHue,
+                            saturation: pickerSaturation,
+                            brightness: pickerBrightness
+                        ) { newHue, newSaturation in
+                            pickerHue = newHue
+                            pickerSaturation = newSaturation
+                            applyPickerColor()
+                        }
+                        .frame(width: 170, height: 170)
+
+                        HStack(spacing: 10) {
+                            Image(systemName: "sun.max.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                            Slider(value: Binding(
+                                get: { pickerBrightness },
+                                set: { newValue in
+                                    pickerBrightness = newValue
+                                    applyPickerColor()
+                                }
+                            ), in: 0.12...1)
+                            .tint(effectiveColor)
+                            Circle()
+                                .fill(effectiveColor)
+                                .frame(width: 26, height: 26)
+                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                        }
+                    }
+                } else {
+                    paletteGrid
+                }
+            }
+            .frame(height: 224, alignment: .top)
+
+            CourseSheetSegmentedControl(
+                titles: ["圆盘调色器", "格子调色器"],
+                selectedIndex: pickerPage == .grid ? 1 : 0,
+                onSelect: { index in
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        pickerPage = index == 0 ? .wheel : .grid
+                    }
+                    if index == 0 {
+                        syncPicker(with: effectiveColor)
+                    }
+                }
+            )
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private func roomBinding(for room: String) -> Binding<String> {
+        Binding(
+            get: { roomDrafts[room] ?? "" },
+            set: { roomDrafts[room] = $0 }
+        )
+    }
+
+    private func initialRoomDrafts(from custom: CourseCustomization) -> [String: String] {
+        let aliases = custom.normalizedRoomAliases
+        let legacy = (custom.roomName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var drafts: [String: String] = [:]
+        for room in roomKeys {
+            if let alias = aliases[room] {
+                drafts[room] = alias
+            } else if aliases.isEmpty, !legacy.isEmpty {
+                drafts[room] = legacy
+            } else {
+                drafts[room] = ""
+            }
+        }
+        return drafts
+    }
+
+    private func roomPlaceholder(for room: String) -> String {
+        if showsRoomLabels && !room.isEmpty {
+            return "备注名（显示在格子与小组件）"
+        }
+        return "教室备注（显示在格子与小组件）"
+    }
+
+    private var headerCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(effectiveColor)
+                    .frame(width: 32, height: 32)
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(courseName)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+                if custom.colorHex != nil {
+                    Text("已自定义")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                }
+            }
+            if !originalRooms.isEmpty || !originalTeachers.isEmpty {
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    if !originalRooms.isEmpty {
+                        metadataRow(icon: "mappin.and.ellipse", text: "原教室：\(originalRooms.joined(separator: "、"))")
+                    }
+                    if !originalTeachers.isEmpty {
+                        metadataRow(icon: "person", text: "教师：\(originalTeachers.joined(separator: "、"))")
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func metadataRow(icon: String, text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .frame(width: 16)
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+
+    private var aliasSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("备注名")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .padding(.leading, 4)
+
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "character.cursor.ibeam")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20)
+                    TextField("课名备注（显示在格子与小组件）", text: $displayName)
+                        .focused($focusedField, equals: "name")
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 46)
+
+                ForEach(Array(roomKeys.enumerated()), id: \.element) { _, room in
+                    Divider()
+                        .padding(.leading, 42)
+
+                    HStack(alignment: .center, spacing: 10) {
+                        Image(systemName: "mappin.and.ellipse")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if showsRoomLabels && !room.isEmpty {
+                                Text(room)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            TextField(roomPlaceholder(for: room), text: roomBinding(for: room))
+                                .focused($focusedField, equals: "room:\(room)")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: showsRoomLabels && !room.isEmpty ? 54 : 46)
+                }
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    private var paletteGrid: some View {
+        LazyVGrid(columns: paletteColumns, spacing: 6) {
+            ForEach(0..<49, id: \.self) { index in
+                let row = index / 7
+                let col = index % 7
+                let color = Self.paletteColor(col: col, row: row)
+                let hex = WidgetStyleStore.hex(from: color)
+                let selected = hex?.lowercased() == custom.colorHex?.lowercased()
+                Button {
+                    if let hex {
+                        model.setCourseColorHex(hex, for: courseName)
+                    }
+                } label: {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(color)
+                        .frame(height: 26)
+                        .overlay {
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(row <= 2 ? Color(red: 0.08, green: 0.08, blue: 0.1) : Color.white)
+                            }
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(selected ? Color.primary.opacity(0.7) : Color.clear, lineWidth: 2)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private static func paletteColor(col: Int, row: Int) -> Color {
+        Color(
+            hue: paletteHues[col],
+            saturation: 0.82,
+            brightness: paletteShades[row]
+        )
+    }
+
+    private func syncPicker(with color: Color) {
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        UIColor(color).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        pickerHue = Double(h)
+        pickerSaturation = Double(s)
+        pickerBrightness = Double(max(b, 0.12))
+    }
+
+    private func applyPickerColor() {
+        let color = Color(hue: pickerHue, saturation: pickerSaturation, brightness: pickerBrightness)
+        if let hex = WidgetStyleStore.hex(from: color) {
+            model.setCourseColorHex(hex, for: courseName)
+        }
+    }
+}
+
+private struct CircularCourseColorWheel: View {
+    let hue: Double
+    let saturation: Double
+    let brightness: Double
+    let onChange: (Double, Double) -> Void
+
+    private let hueStops: [Color] = (0...12).map { index in
+        Color(hue: Double(index) / 12.0, saturation: 1, brightness: 1)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            let radius = side / 2
+            let markerRadius = saturation * radius
+            let angle = hue * 2 * .pi
+            let markerX = radius + cos(angle) * markerRadius
+            let markerY = radius + sin(angle) * markerRadius
+
+            ZStack {
+                Circle()
+                    .fill(AngularGradient(gradient: Gradient(colors: hueStops), center: .center))
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            gradient: Gradient(colors: [.white, .white.opacity(0)]),
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: radius
+                        )
+                    )
+                Circle()
+                    .fill(Color.black.opacity(1 - brightness))
+                Circle()
+                    .fill(Color(hue: hue, saturation: saturation, brightness: brightness))
+                    .frame(width: 26, height: 26)
+                    .overlay(Circle().strokeBorder(Color.white, lineWidth: 3))
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.18), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                    .position(x: markerX, y: markerY)
+                    .allowsHitTesting(false)
+            }
+            .frame(width: side, height: side)
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let dx = value.location.x - radius
+                        let dy = value.location.y - radius
+                        let dist = sqrt(dx * dx + dy * dy)
+                        let sat = min(1, max(0, dist / radius))
+                        var angle = atan2(dy, dx)
+                        if angle < 0 { angle += 2 * .pi }
+                        onChange(angle / (2 * .pi), sat)
+                    }
+            )
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+}
+
 // MARK: - 小组件引导状态管理
 
 enum WidgetGuideStore {
@@ -1811,6 +2980,15 @@ enum WidgetGuideStore {
 
 // MARK: - 小组件管理页（我的 → 详细设置 → 外观与个性化 → 小组件）
 
+private struct WidgetEditorTarget: Identifiable {
+    let id = UUID()
+    let kind: WtsWidgetKind
+
+    init(kind: WtsWidgetKind) {
+        self.kind = kind
+    }
+}
+
 struct WidgetSettingsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var searchNav: MineSearchNavigator
@@ -1819,7 +2997,7 @@ struct WidgetSettingsView: View {
     @State private var addedKinds: Set<String> = []
     @State private var loadingStatus = true
     @State private var styleRevision = UUID()
-    @State private var editingKind: WtsWidgetKind?
+    @State private var editingTarget: WidgetEditorTarget?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -1837,10 +3015,11 @@ struct WidgetSettingsView: View {
 
                 Section {
                     ForEach(WtsWidgetKind.allCases) { kind in
+                        let kindRow = WidgetRegistry.row(for: kind)
                         let isAdded = addedKinds.contains(kind.rawValue)
                         let style = WidgetStyleStore.style(for: kind)
                         Button {
-                            editingKind = kind
+                            editingTarget = WidgetEditorTarget(kind: kind)
                         } label: {
                             HStack(spacing: 12) {
                                 ZStack {
@@ -1885,9 +3064,11 @@ struct WidgetSettingsView: View {
                                     .foregroundStyle(.tertiary)
                             }
                             .padding(.vertical, 2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .mineSearchAnchor("widget_\(kind.rawValue)", nav: searchNav)
+                        .mineSearchAnchor(kindRow.uiAnchor, nav: searchNav)
                     }
                 } header: {
                     Text(loadingStatus ? "桌面小组件" : "桌面小组件（已添加 \(addedKinds.count)/\(WtsWidgetKind.allCases.count)）")
@@ -1896,8 +3077,38 @@ struct WidgetSettingsView: View {
                 }
                 .id(styleRevision)
 
+                Section {
+                    NavigationLink {
+                        ExpressPickupShortcutPage()
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color.accentColor.opacity(0.12))
+                                    .frame(width: 38, height: 38)
+                                Image(systemName: WidgetRegistry.express.symbol ?? "shippingbox.fill")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(WidgetRegistry.express.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Text("按图文教程添加到桌面")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .mineSearchAnchor(WidgetRegistry.express.uiAnchor, nav: searchNav)
+                } header: {
+                    Text("快捷指令")
+                }
+
                 Section("课表小组件显示") {
-                    Picker("小号课表显示模式", selection: Binding(
+                    Picker(WidgetRegistry.mode.title, selection: Binding(
                         get: { model.widgetMode },
                         set: { model.update(widgetMode: $0) }
                     )) {
@@ -1905,7 +3116,7 @@ struct WidgetSettingsView: View {
                             Text(label).tag(index)
                         }
                     }
-                    .mineSearchAnchor("widget_mode", nav: searchNav)
+                    .mineSearchAnchor(WidgetRegistry.mode.uiAnchor, nav: searchNav)
                 }
             }
             .listStyle(.insetGrouped)
@@ -1928,10 +3139,11 @@ struct WidgetSettingsView: View {
                 Task { await refreshStatus() }
             }
         }
-        .sheet(item: $editingKind) { kind in
-            WidgetStyleEditorView(kind: kind) {
+        .sheet(item: $editingTarget) { target in
+            WidgetStyleEditorView(kind: target.kind) {
                 styleRevision = UUID()
             }
+            .id(target.id)
         }
     }
 
@@ -2039,6 +3251,16 @@ private struct WidgetStyleEditorView: View {
         .presentationDetents([Self.compactDetent, .large], selection: $sheetDetent)
         .presentationDragIndicator(isCropping ? .hidden : .visible)
         .interactiveDismissDisabled(isCropping)
+        .onAppear {
+            sheetDetent = Self.compactDetent
+            pendingCropImage = nil
+            selectedPhoto = nil
+        }
+        .onDisappear {
+            sheetDetent = Self.compactDetent
+            pendingCropImage = nil
+            selectedPhoto = nil
+        }
         .onChange(of: selectedPhoto) { _, item in
             guard let item else { return }
             savingPhoto = true
@@ -2299,12 +3521,6 @@ private struct WidgetStyleEditorView: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-        case .pddParcel:
-            LinearGradient(
-                colors: [Color(red: 1.0, green: 0.97, blue: 0.96), Color.white],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
         }
     }
 
@@ -2313,7 +3529,6 @@ private struct WidgetStyleEditorView: View {
         case .kcbSmall, .kcbMedium: return "计算机科学"
         case .electricity: return "56.44 度"
         case .showerCompact, .showerMulti: return "¥ 1.80"
-        case .pddParcel: return "身份码 · 快递"
         }
     }
 
@@ -2323,7 +3538,285 @@ private struct WidgetStyleEditorView: View {
         case .kcbMedium: return "第 1/20 周"
         case .electricity: return "宿舍 1-101"
         case .showerCompact, .showerMulti: return "101 房 · 空闲"
-        case .pddParcel: return "一键跳转拼多多取件"
+        }
+    }
+}
+
+// MARK: - 快递取件快捷指令子页面（单页内分页互动教程）
+
+private struct ExpressPickupShortcutPage: View {
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("wts_express_shortcut_visited_v1") private var hasVisitedShortcut = false
+
+    private static let shortcutURL = URL(string: "workflow://shortcuts/00b36264a1b44304a2c0a9d605bf7121")!
+
+    private struct Step: Identifiable {
+        let id: Int
+        let title: String
+        let image: String?
+    }
+
+    private let steps: [Step] = [
+        Step(id: 1, title: "前往添加快捷指令", image: nil),
+        Step(id: 2, title: "点击底部的「添加快捷指令」", image: "ShortcutGuideStep1"),
+        Step(id: 3, title: "回到桌面并长按桌面，点击左上角的「添加小组件」", image: "ShortcutGuideStep2"),
+        Step(id: 4, title: "搜索「快捷指令」并点击它", image: "ShortcutGuideStep3"),
+        Step(id: 5, title: "选择「快递取件-上了个学App」", image: "ShortcutGuideStep4")
+    ]
+
+    @State private var currentStep = 1
+
+    var body: some View {
+        VStack(spacing: 0) {
+            progressIndicator
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    ForEach(steps) { step in
+                        pageView(step.id)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                    }
+                }
+                .offset(x: -CGFloat(currentStep - 1) * geo.size.width)
+                .animation(.spring(response: 0.38, dampingFraction: 0.88), value: currentStep)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            actionBar
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
+        }
+        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: currentStep)
+        .navigationTitle("快递取件快捷指令")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var progressIndicator: some View {
+        HStack(spacing: 6) {
+            ForEach(1...steps.count, id: \.self) { index in
+                Capsule()
+                    .fill(index <= currentStep ? Color.accentColor : Color.secondary.opacity(0.18))
+                    .frame(width: index == currentStep ? 20 : 6, height: 6)
+            }
+        }
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+        .animation(.easeInOut(duration: 0.25), value: currentStep)
+    }
+
+    @ViewBuilder
+    private func pageView(_ step: Int) -> some View {
+        if step == 1 {
+            GeometryReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 18) {
+                        shortcutPreviewCard
+                        VStack(spacing: 6) {
+                            Text("第 1 步 · 共 \(steps.count) 步")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                            Text("前往添加快捷指令")
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(.primary)
+                            Text("点击下方按钮，在快捷指令 App 中获取「快递取件-上了个学App」。")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 8)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: proxy.size.height, alignment: .center)
+                }
+            }
+        } else {
+            GeometryReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 12) {
+                        VStack(spacing: 4) {
+                            Text("第 \(step) 步 · 共 \(steps.count) 步")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                            Text(steps[step - 1].title)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(.primary)
+                                .multilineTextAlignment(.center)
+                        }
+                        if let image = steps[step - 1].image {
+                            Image(image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: 200)
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(Color.secondary.opacity(0.16), lineWidth: 0.75)
+                                )
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: proxy.size.height, alignment: .center)
+                }
+            }
+        }
+    }
+
+    private var actionBar: some View {
+        GeometryReader { geo in
+            let spacing: CGFloat = 10
+            let available = max(geo.size.width - spacing, 0)
+            let narrow = available * 0.2
+            let wide = available * 0.8
+            let showTrailing = currentStep > 1 || hasVisitedShortcut
+            let leadingWidth = currentStep == 1
+                ? (hasVisitedShortcut ? wide : available)
+                : narrow
+            let trailingWidth = currentStep == 1 ? narrow : wide
+
+            ZStack {
+                leadingActionButton
+                    .frame(width: leadingWidth, height: 46)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if showTrailing {
+                    trailingActionButton
+                        .frame(width: trailingWidth, height: 46)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.spring(response: 0.38, dampingFraction: 0.88), value: currentStep)
+            .animation(.spring(response: 0.38, dampingFraction: 0.88), value: hasVisitedShortcut)
+        }
+        .frame(height: 46)
+    }
+
+    private var leadingActionButton: some View {
+        let isFirstStep = currentStep == 1
+        return Button {
+            if isFirstStep {
+                hasVisitedShortcut = true
+                openURL(Self.shortcutURL)
+                advance(to: 2)
+            } else {
+                advance(to: currentStep - 1)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if isFirstStep {
+                    Image(systemName: "arrow.up.forward.app")
+                        .font(.system(size: 15, weight: .semibold))
+                }
+                Text(isFirstStep ? "前往添加快捷指令" : "上一页")
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .contentTransition(.opacity)
+            }
+            .foregroundStyle(isFirstStep ? Color.white : Color.accentColor)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(
+                isFirstStep ? Color.accentColor : Color.accentColor.opacity(0.12),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var trailingActionButton: some View {
+        let isLastStep = currentStep == steps.count
+        return Button {
+            if isLastStep {
+                dismiss()
+            } else {
+                advance(to: currentStep + 1)
+            }
+        } label: {
+            Text(isLastStep ? "完成" : "下一页")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isLastStep ? Color.white : Color.accentColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .contentTransition(.opacity)
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                .background(
+                    isLastStep ? Color.accentColor : Color.accentColor.opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var shortcutPreviewCard: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.accentColor, Color.accentColor.opacity(0.65)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 92, height: 92)
+                    .shadow(color: Color.accentColor.opacity(0.28), radius: 10, y: 5)
+                Image(systemName: "shippingbox.fill")
+                    .font(.system(size: 40, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(spacing: 5) {
+                Text("快递取件-上了个学App")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.primary)
+                Text("快捷指令")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+            }
+
+            HStack(spacing: 10) {
+                featureChip(icon: "qrcode", title: "身份码")
+                featureChip(icon: "shippingbox", title: "快递列表")
+            }
+        }
+        .padding(.vertical, 22)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Color.secondary.opacity(0.12), lineWidth: 0.75)
+        )
+    }
+
+    private func featureChip(icon: String, title: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .semibold))
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
+    }
+
+    private func advance(to step: Int) {
+        guard step != currentStep else { return }
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+            currentStep = step
         }
     }
 }
@@ -2843,126 +4336,7 @@ private enum MineSearchHistory {
 }
 
 private enum MineSearchIndex {
-    static let entries: [MineSearchEntry] = [
-        // 账号管理
-        .init(id: "p_account", title: "账号管理", breadcrumb: "我的 › 账号管理",
-              keywords: ["账号", "登录", "退出", "切换账号"], symbol: "person.2.fill",
-              route: [.accountManagement], anchor: nil),
-        .init(id: "i_jwxt", title: "教务系统账号", breadcrumb: "我的 › 账号管理",
-              keywords: ["教务", "课表", "学号", "班级", "记住密码", "登录教务"], symbol: "person.badge.key",
-              route: [.accountManagement], anchor: "acct_jwxt"),
-        .init(id: "i_quzhi", title: "趣智校园账号", breadcrumb: "我的 › 账号管理",
-              keywords: ["趣智", "洗刷刷", "洗澡", "热水器", "手机号"], symbol: "drop.circle",
-              route: [.accountManagement], anchor: "acct_quzhi"),
-        .init(id: "i_ecard_mode", title: "缴费一卡通查询方式", breadcrumb: "我的 › 账号管理 › 缴费一卡通",
-              keywords: ["一卡通", "电费", "免登录", "登录查询", "查询方式"], symbol: nil,
-              route: [.accountManagement, .ecardQueryMode], anchor: nil),
-        .init(id: "i_ecard_room", title: "宿舍号", breadcrumb: "我的 › 账号管理 › 缴费一卡通账号",
-              keywords: ["宿舍", "房号", "电费", "修改宿舍号"], symbol: nil,
-              route: [.accountManagement], anchor: "acct_ecard_room"),
-
-        // 详细设置
-        .init(id: "p_settings", title: "详细设置", breadcrumb: "我的 › 详细设置",
-              keywords: ["设置", "偏好", "配置"], symbol: "gearshape",
-              route: [.detailedSettings], anchor: nil),
-        .init(id: "i_first_week", title: "第一周周一", breadcrumb: "我的 › 详细设置 › 课表设置",
-              keywords: ["开学", "周次", "学期", "课表设置", "校准"], symbol: nil,
-              route: [.detailedSettings], anchor: "set_first_week"),
-        .init(id: "i_silent_timetable", title: "教务课程表（打开时静默刷新）", breadcrumb: "我的 › 详细设置 › 打开时静默刷新",
-              keywords: ["静默刷新", "自动刷新", "课表"], symbol: "calendar",
-              route: [.detailedSettings], anchor: "set_silent_timetable"),
-        .init(id: "i_silent_balance", title: "趣智校园余额（打开时静默刷新）", breadcrumb: "我的 › 详细设置 › 打开时静默刷新",
-              keywords: ["静默刷新", "自动刷新", "余额", "洗刷刷"], symbol: "drop.fill",
-              route: [.detailedSettings], anchor: "set_silent_balance"),
-        .init(id: "i_silent_electricity", title: "宿舍电费（打开时静默刷新）", breadcrumb: "我的 › 详细设置 › 打开时静默刷新",
-              keywords: ["静默刷新", "自动刷新", "电费", "电量"], symbol: "bolt.fill",
-              route: [.detailedSettings], anchor: "set_silent_electricity"),
-        .init(id: "i_appearance", title: "外观主题", breadcrumb: "我的 › 详细设置 › 外观与个性化",
-              keywords: ["主题", "深色", "浅色", "暗黑", "跟随系统", "夜间模式"], symbol: "circle.lefthalf.filled",
-              route: [.detailedSettings], anchor: "set_appearance"),
-        .init(id: "i_trend", title: "显示洗浴消费趋势", breadcrumb: "我的 › 详细设置 › 外观与个性化",
-              keywords: ["消费趋势", "洗浴", "折线图", "统计", "账单"], symbol: nil,
-              route: [.detailedSettings], anchor: "set_trend"),
-        // 学生等级卡（三级页）
-        .init(id: "p_level_card", title: "学生等级卡", breadcrumb: "我的 › 详细设置 › 外观与个性化 › 学生等级卡",
-              keywords: ["等级卡", "会员卡", "3D卡片", "白银", "浅金", "深金", "Lv1", "Lv2", "Lv3"], symbol: "person.text.rectangle",
-              route: [.detailedSettings, .studentLevelCardSettings], anchor: nil),
-        .init(id: "i_level_card_toggle", title: "显示学生等级卡", breadcrumb: "我的 › 详细设置 › 学生等级卡",
-              keywords: ["开关", "隐藏等级卡", "关闭等级卡", "3D卡片"], symbol: nil,
-              route: [.detailedSettings, .studentLevelCardSettings], anchor: "card_toggle"),
-        .init(id: "i_level_card_avatar", title: "更换人物图片", breadcrumb: "我的 › 详细设置 › 学生等级卡",
-              keywords: ["自定义人物", "动图", "GIF", "PNG", "头像", "立绘", "恢复默认"], symbol: "photo.on.rectangle.angled",
-              route: [.detailedSettings, .studentLevelCardSettings], anchor: "card_avatar"),
-        .init(id: "i_notify", title: "用水状态通知", breadcrumb: "我的 › 详细设置 › 通知与实时活动",
-              keywords: ["通知", "推送", "用水", "计时"], symbol: nil,
-              route: [.detailedSettings], anchor: "set_notify"),
-        .init(id: "i_live_activity", title: "实时活动（灵动岛）", breadcrumb: "我的 › 详细设置 › 通知与实时活动 › 详细设置",
-              keywords: ["灵动岛", "实时活动", "锁屏", "岛"], symbol: nil,
-              route: [.detailedSettings], anchor: "set_live_activity", expandNotifyDetail: true),
-
-        // 小组件（三级页）
-        .init(id: "p_widgets", title: "小组件", breadcrumb: "我的 › 详细设置 › 外观与个性化 › 小组件",
-              keywords: ["桌面小组件", "挂件", "自定义背景", "文字颜色", "添加小组件"], symbol: "square.grid.2x2",
-              route: [.detailedSettings, .widgetSettings], anchor: nil),
-        .init(id: "i_w_kcb_s", title: "今日课表(小)", breadcrumb: "我的 › 详细设置 › 小组件",
-              keywords: ["课表小组件", "2x2", "自定义背景", "文字颜色"], symbol: WtsWidgetKind.kcbSmall.symbol,
-              route: [.detailedSettings, .widgetSettings], anchor: "widget_KcbWidget"),
-        .init(id: "i_w_kcb_m", title: "今日课表(中)", breadcrumb: "我的 › 详细设置 › 小组件",
-              keywords: ["课表小组件", "4x2", "中号", "自定义背景"], symbol: WtsWidgetKind.kcbMedium.symbol,
-              route: [.detailedSettings, .widgetSettings], anchor: "widget_KcbMediumWidget"),
-        .init(id: "i_w_elec", title: "宿舍电费（小组件）", breadcrumb: "我的 › 详细设置 › 小组件",
-              keywords: ["电费小组件", "电量", "2x2", "自定义背景"], symbol: WtsWidgetKind.electricity.symbol,
-              route: [.detailedSettings, .widgetSettings], anchor: "widget_WtsElectricity"),
-        .init(id: "i_w_shower_s", title: "洗刷刷 · 设备（小组件）", breadcrumb: "我的 › 详细设置 › 小组件",
-              keywords: ["洗刷刷", "开阀", "热水器", "2x2", "自定义背景"], symbol: WtsWidgetKind.showerCompact.symbol,
-              route: [.detailedSettings, .widgetSettings], anchor: "widget_WtsShowerCompact"),
-        .init(id: "i_w_shower_m", title: "洗刷刷 · 多功能（小组件）", breadcrumb: "我的 › 详细设置 › 小组件",
-              keywords: ["洗刷刷", "余额", "账单", "4x2", "自定义背景"], symbol: WtsWidgetKind.showerMulti.symbol,
-              route: [.detailedSettings, .widgetSettings], anchor: "widget_WtsShowerMulti"),
-        .init(id: "i_w_pdd", title: "拼多多取件（小组件）", breadcrumb: "我的 › 详细设置 › 小组件",
-              keywords: ["拼多多", "身份码", "快递列表", "取件", "自定义背景"], symbol: WtsWidgetKind.pddParcel.symbol,
-              route: [.detailedSettings, .widgetSettings], anchor: "widget_WtsPddParcel"),
-        .init(id: "i_w_mode", title: "小号课表显示模式", breadcrumb: "我的 › 详细设置 › 小组件 › 课表小组件显示",
-              keywords: ["课表小组件显示", "智能切换", "始终下节课", "精简列表"], symbol: nil,
-              route: [.detailedSettings, .widgetSettings], anchor: "widget_mode"),
-
-        // 帮助与反馈
-        .init(id: "p_help", title: "帮助与反馈", breadcrumb: "我的 › 帮助与反馈",
-              keywords: ["帮助", "反馈", "问题", "排查"], symbol: "questionmark.circle",
-              route: [.helpFeedback], anchor: nil),
-        .init(id: "i_logs", title: "运行日志", breadcrumb: "我的 › 帮助与反馈",
-              keywords: ["日志", "导出", "报错", "wtslog"], symbol: "doc.text",
-              route: [.helpFeedback], anchor: "help_logs"),
-        .init(id: "p_contact", title: "联系我们", breadcrumb: "我的 › 帮助与反馈 › 联系我们",
-              keywords: ["联系", "开发者", "微信", "邮箱"], symbol: "envelope.open",
-              route: [.helpFeedback, .contactUs], anchor: nil),
-        .init(id: "i_wechat", title: "微信二维码", breadcrumb: "我的 › 帮助与反馈 › 联系我们",
-              keywords: ["微信", "扫码", "反馈", "联系开发者"], symbol: nil,
-              route: [.helpFeedback, .contactUs], anchor: "contact_wechat"),
-        .init(id: "i_email", title: "发送邮件", breadcrumb: "我的 › 帮助与反馈 › 联系我们",
-              keywords: ["邮箱", "邮件", "email", "反馈"], symbol: "envelope",
-              route: [.helpFeedback, .contactUs], anchor: "contact_email"),
-
-        // 关于上了个学
-        .init(id: "p_about", title: "关于上了个学", breadcrumb: "我的 › 关于上了个学",
-              keywords: ["关于", "版本", "作者"], symbol: "info.circle",
-              route: [.versionInfo], anchor: nil),
-        .init(id: "i_version", title: "当前版本", breadcrumb: "我的 › 关于上了个学 › 应用信息",
-              keywords: ["版本号", "build"], symbol: nil,
-              route: [.versionInfo], anchor: "about_version"),
-        .init(id: "p_feature_intro", title: "功能介绍", breadcrumb: "我的 › 关于上了个学 › 功能介绍",
-              keywords: ["历史版本", "更新日志", "更新说明", "版本记录"], symbol: nil,
-              route: [.versionInfo, .featureIntro], anchor: nil),
-        .init(id: "p_privacy", title: "隐私说明", breadcrumb: "我的 › 关于上了个学 › 隐私说明",
-              keywords: ["隐私", "权限", "清单", "免责", "开源"], symbol: nil,
-              route: [.versionInfo, .privacyNotice], anchor: nil),
-        .init(id: "i_star", title: "为 App 点颗星", breadcrumb: "我的 › 关于上了个学 › 应用信息",
-              keywords: ["GitHub", "Star", "点星", "开源仓库"], symbol: nil,
-              route: [.versionInfo], anchor: "about_star"),
-        .init(id: "i_check_update", title: "检查更新", breadcrumb: "我的 › 关于上了个学",
-              keywords: ["更新", "新版本", "升级", "下载"], symbol: "arrow.triangle.2.circlepath",
-              route: [.versionInfo], anchor: "about_check_update")
-    ]
+    static let entries: [MineSearchEntry] = MineSearchRegistry.searchEntries
 
     static func search(_ rawQuery: String) -> [MineSearchMatch] {
         let q = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -3309,18 +4683,18 @@ private struct StudentLevelCardSettingsView: View {
         ScrollViewReader { proxy in
             List {
                 Section("显示设置") {
-                    Toggle("显示学生等级卡", isOn: $showLevelCard)
-                        .mineSearchAnchor("card_toggle", nav: searchNav)
+                    Toggle(LevelCardRegistry.toggle.title, isOn: $showLevelCard)
+                        .mineSearchAnchor(LevelCardRegistry.toggle.uiAnchor, nav: searchNav)
                 }
 
                 Section {
                     PhotosPicker(selection: $pickedPhoto, matching: .images) {
                         Label(
-                            avatarStore.hasCustomAvatar ? "更换人物图片" : "选择人物图片",
-                            systemImage: "photo.on.rectangle.angled"
+                            avatarStore.hasCustomAvatar ? LevelCardRegistry.avatar.title : "选择人物图片",
+                            systemImage: LevelCardRegistry.avatar.symbol ?? "photo.on.rectangle.angled"
                         )
                     }
-                    .mineSearchAnchor("card_avatar", nav: searchNav)
+                    .mineSearchAnchor(LevelCardRegistry.avatar.uiAnchor, nav: searchNav)
 
                     if avatarStore.hasCustomAvatar {
                         Button(role: .destructive) {

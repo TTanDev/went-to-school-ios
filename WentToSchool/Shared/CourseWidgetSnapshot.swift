@@ -16,6 +16,60 @@ struct CourseWidgetSlot: Codable {
     let weeks: [Int]
 }
 
+/// 单门课程的外观自定义（按原始课名持久化；nil 表示跟随默认配色/不覆盖显示名）
+struct CourseCustomization: Codable, Equatable {
+    var colorHex: String? = nil
+    var displayName: String? = nil
+    /// 旧版本单教室备注，保留用于迁移兼容
+    var roomName: String? = nil
+    /// 按原教室分别设置的备注：key 为课表中的原始教室名
+    var roomAliases: [String: String]? = nil
+
+    var normalizedRoomAliases: [String: String] {
+        var result: [String: String] = [:]
+        for (key, value) in roomAliases ?? [:] {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                result[key] = trimmed
+            }
+        }
+        return result
+    }
+
+    func resolvedRoomAlias(for originalRoom: String) -> String? {
+        let aliases = normalizedRoomAliases
+        if !aliases.isEmpty {
+            return aliases[originalRoom]
+        }
+        let legacy = (roomName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return legacy.isEmpty ? nil : legacy
+    }
+
+    var isCustomized: Bool {
+        colorHex != nil
+            || !(displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !(roomName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !normalizedRoomAliases.isEmpty
+    }
+}
+
+enum CourseCustomizationStore {
+    private static let key = "wts_course_customizations_v1"
+
+    static func load() -> [String: CourseCustomization] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let map = try? JSONDecoder().decode([String: CourseCustomization].self, from: data) else {
+            return [:]
+        }
+        return map
+    }
+
+    static func save(_ map: [String: CourseCustomization]) {
+        guard let data = try? JSONEncoder().encode(map) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+}
+
 struct CourseWidgetSnapshot: Codable {
     /// 第一周周一（timeIntervalSince1970）
     let firstMonday: Double
@@ -166,14 +220,13 @@ enum CourseSharedKeychain {
 
 // MARK: - 小组件自定义样式（自定义背景图 + 文字颜色）
 
-/// 全部 6 个桌面小组件定义（与 WidgetBundle 中 kind 一一对应）
+/// 全部 5 个桌面小组件定义（与 WidgetBundle 中 kind 一一对应）
 enum WtsWidgetKind: String, CaseIterable, Identifiable {
     case kcbSmall = "KcbWidget"
     case kcbMedium = "KcbMediumWidget"
     case electricity = "WtsElectricity"
     case showerCompact = "WtsShowerCompact"
     case showerMulti = "WtsShowerMulti"
-    case pddParcel = "WtsPddParcel"
 
     var id: String { rawValue }
 
@@ -184,7 +237,6 @@ enum WtsWidgetKind: String, CaseIterable, Identifiable {
         case .electricity: return "宿舍电费"
         case .showerCompact: return "洗刷刷 · 设备"
         case .showerMulti: return "洗刷刷 · 多功能"
-        case .pddParcel: return "拼多多取件"
         }
     }
 
@@ -202,7 +254,6 @@ enum WtsWidgetKind: String, CaseIterable, Identifiable {
         case .electricity: return "查看宿舍剩余电量（免登录模式）"
         case .showerCompact: return "查看热水器状态并一键开/关阀"
         case .showerMulti: return "设备控制、余额与近期账单切换"
-        case .pddParcel: return "左侧身份码、右侧快递列表"
         }
     }
 
@@ -213,7 +264,6 @@ enum WtsWidgetKind: String, CaseIterable, Identifiable {
         case .electricity: return "bolt.fill"
         case .showerCompact: return "drop.fill"
         case .showerMulti: return "rectangle.split.2x1.fill"
-        case .pddParcel: return "shippingbox.fill"
         }
     }
 }

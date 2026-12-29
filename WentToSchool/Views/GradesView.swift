@@ -9,6 +9,7 @@ struct GradesView: View {
     @State private var onlyFailed = false
     @State private var searchText = ""
     @State private var selectedCourse: GradeCourse?
+    @State private var detailDetent: PresentationDetent = .medium
     @State private var showLogin = false
 
     enum CategoryFilter: String, CaseIterable, Identifiable {
@@ -122,7 +123,7 @@ struct GradesView: View {
                     }
 
                     Button {
-                        Task { await model.refreshGrades() }
+                        Task { await model.refreshGrades(); AppToastCenter.shared.show("学业成绩已刷新") }
                     } label: {
                         if model.gradesBusy {
                             ProgressView()
@@ -134,10 +135,12 @@ struct GradesView: View {
                 }
             }
         }
-        .sheet(item: $selectedCourse) { course in
+        .sheet(item: $selectedCourse, onDismiss: { detailDetent = .medium }) { course in
             GradeCourseDetailSheet(course: course)
-                .presentationDetents([.medium, .large])
+                .id(course.id)
+                .presentationDetents([.medium, .large], selection: $detailDetent)
                 .presentationDragIndicator(.visible)
+                .onAppear { detailDetent = .medium }
         }
         .sheet(isPresented: $showLogin) {
             JwxtLoginView()
@@ -199,6 +202,7 @@ struct GradesView: View {
         .searchable(text: $searchText, prompt: "搜索课程名、代码或类别")
         .refreshable {
             await model.refreshGrades()
+            AppToastCenter.shared.show("学业成绩已刷新")
         }
     }
 
@@ -323,6 +327,7 @@ struct GradesView: View {
             }
         }
         .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
@@ -361,7 +366,7 @@ struct GradesView: View {
             Text(model.gradesError ?? "点击下方按钮从教务系统获取入学以来全部成绩")
         } actions: {
             Button("立即获取") {
-                Task { await model.refreshGrades() }
+                Task { await model.refreshGrades(); AppToastCenter.shared.show("学业成绩已刷新") }
             }
             .buttonStyle(.borderedProminent)
         }
