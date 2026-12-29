@@ -19,7 +19,7 @@
 
 </div>
 
-> <img src="assets/android.svg" width="16" height="16" alt="Android" align="absmiddle" /> **正在使用 Android 手机？** 本项目同时提供原生 Kotlin Android 版本：[**GitHub**](https://github.com/TTanDev/went-to-school-android) · [**Gitee（国内镜像）**](https://gitee.com/TTan-Dev/went-to-school-android)
+> <img src="assets/android.svg" width="16" height="16" alt="Android" align="texttop" /> **正在使用 Android 手机？** 本项目同时提供原生 Kotlin Android 版本：[**GitHub**](https://github.com/TTanDev/went-to-school-android) · [**Gitee（国内镜像）**](https://gitee.com/TTan-Dev/went-to-school-android)
 >
 > 🚀 **国内访问慢？** 本仓库同步托管于 Gitee：[**`TTan-Dev/went-to-school-ios`**](https://gitee.com/TTan-Dev/went-to-school-ios)
 
@@ -44,7 +44,7 @@
 - **课程自定义**：在「我的 → 详细设置 → 外观与个性化 → 课表」可修改课名备注、按不同教室分别设置备注、自定义课程颜色，课表与桌面小组件同步生效。
 - **自动更新与变更对比**：对比已读基线，逐条列出新增/减少的课程时段；支持开启启动静默刷新。
 - **第一周周一校准**：按学年学期自动推算开学周一，也支持日历手动校准与一键恢复自动识别。
-- **桌面课程表小组件**：提供 2×2 与 4×2 两种尺寸（小号支持「智能切换 / 下一节 / 今日全部」三种模式），23:00 后自动预告明日课程；支持自定义背景图片与文字颜色，首次添加提供引导。
+- **桌面课程表小组件**：提供 2×2 与 4×2 两种尺寸（小号支持「智能切换 / 下一节 / 今日全部」三种模式），23:00 后自动预告明日课程；支持自定义背景图片与文字颜色，并内置首次添加引导。
 
 ### 🚿 洗刷刷 · 趣智校园第三方客户端（生活页）
 - **清爽无广告**：整合开源淋浴客户端能力，直连趣智校园接口，在「生活」页直接查看账户余额、消费趋势（近 7 天 / 本月，柱形图 / 折线图切换）及正在用水时的恢复横幅。
