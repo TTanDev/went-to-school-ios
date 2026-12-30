@@ -108,7 +108,7 @@ struct MineView: View {
     @FocusState private var searchFieldFocused: Bool
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.1"
     }
 
     private var accountSummaryText: String {
@@ -132,9 +132,7 @@ struct MineView: View {
                     }
                 }
                 accountEntrySection
-                if model.hasCredential || model.timetable != nil {
-                    academicSection
-                }
+                academicSection
                 moreSection
             }
             .listStyle(.insetGrouped)
@@ -169,14 +167,15 @@ struct MineView: View {
             .sheet(isPresented: $showJwxtLogin) { JwxtLoginView() }
             .alert("教务数据刷新结果", isPresented: $showResult) {
                 Button("好", role: .cancel) {
-                    if let diff = pendingDiff, !diff.isEmpty {
-                        diffForSheet = diff
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(320))
-                            showDiff = true
-                        }
-                    }
+                    let diff = pendingDiff
                     pendingDiff = nil
+                    guard let diff, !diff.isEmpty else { return }
+                    Task { @MainActor in
+                        // 等系统弹窗完全收起后再呈现变化抽屉，避免两个 presentation 竞争
+                        try? await Task.sleep(for: .milliseconds(500))
+                        diffForSheet = diff
+                        showDiff = true
+                    }
                 }
             } message: {
                 Text(resultMessage)
@@ -521,6 +520,9 @@ struct MineView: View {
             if let timetable = model.timetable {
                 LabeledContent("本学期", value: "\(timetable.term) · \(timetable.totalWeeks) 周")
                 lastUpdatedRow
+            } else {
+                LabeledContent("本学期", value: "未同步")
+                LabeledContent("上次更新", value: "未同步")
             }
         }
     }
@@ -537,14 +539,17 @@ struct MineView: View {
                 Spacer(minLength: 8)
                 if refreshingAllAcademic || model.busy || model.gradesBusy || model.examsBusy {
                     ProgressView()
+                    Text("正在同步教务数据")
+                        .foregroundStyle(Color.accentColor)
                 } else if model.silentRefreshing {
                     Text("正在后台更新")
-                        .font(.footnote)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("刷新教务数据")
+                        .foregroundStyle(Color.accentColor)
                 }
-                Text("刷新教务数据")
-                    .foregroundStyle(Color.accentColor)
             }
+            .opacity((refreshingAllAcademic || model.isRefreshing || model.gradesBusy || model.examsBusy) ? 0.45 : 1)
         }
         .disabled(refreshingAllAcademic || model.isRefreshing || model.gradesBusy || model.examsBusy)
         .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
@@ -606,7 +611,6 @@ struct MineView: View {
 
         resultMessage = lines.joined(separator: "\n")
         showResult = true
-        AppToastCenter.shared.show("教务数据已刷新")
     }
 
     @ViewBuilder
@@ -1395,7 +1399,12 @@ private struct DetailedSettingsView: View {
                             .foregroundStyle(.tertiary)
                     }
                 } label: {
-                    settingLabel(item)
+                    HStack(spacing: 6) {
+                        Image(systemName: item.icon ?? "calendar.badge.clock")
+                            .foregroundStyle(Color.accentColor)
+                        Text(item.title)
+                            .foregroundStyle(Color.primary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -1680,11 +1689,11 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.1"
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "17"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "18"
     }
 
     var body: some View {

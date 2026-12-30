@@ -1,5 +1,10 @@
 # Changelog (Developer)
 
+## v1.7.1 (build 18) - 2026-12-30
+- **课表网格点击与课程详情修复**: 修复 `TimetableView.dayColumn` 点击命中区域偏移导致部分格子点击无反应或打开其他课程的问题（列容器补齐完整高度、色块改用 `.position` 定位并提前设置 `contentShape`/手势）；`CourseDetailSheet` 改为接收自定义 `displayName` 与 `displayRoom`，导航标题与地点正确显示课名备注和教室备注；修复课程详情抽屉关闭后立即点击下一格偶发变全屏的问题（固定 `.medium` detent、移除 detent 状态重置、旧抽屉完全关闭后再通过 `pendingSelection` 呈现新抽屉）。
+- **教务刷新与我的页卡片**: 「课表与教务」卡片改为始终显示，未同步时占位显示「本学期 / 上次更新：未同步」，未登录点击刷新直接打开教务登录；修复手动刷新结果 Alert 确认后变化详情抽屉被立即关闭的竞态（等待 Alert 收起后再呈现抽屉）；刷新中整行切换为「正在同步教务数据」/「正在后台更新」、整行 `.opacity(0.45)` 并禁用点击；移除手动刷新完成后的冗余顶部 Toast。
+- **详细设置文案颜色修复**: `DetailedSettingsView`「第一周周一」左侧标题改回 `Color.primary`，仅图标保留强调色。
+
 ## v1.7.0 (build 17) - 2026-12-29
 - **课程外观自定义**: 新增 `CourseCustomization` / `CourseCustomizationStore`（按原始课名持久化颜色、课名备注、按原教室分别设置的 `roomAliases`，兼容旧版单教室 `roomName` 迁移）；新增「我的 → 详细设置 → 外观与个性化 → 课表」`CourseAppearanceView` 与分页半屏弹窗 `CourseCustomizationSheet`（原生 segmented「备注 / 颜色」，底部「圆盘调色器 / 格子调色器」，HSV 圆盘与 7×7 网格；弹窗高度随内容与教室数量自适应，内容超出可用高度时启用内部滚动）。课表 `TimetableView` 与桌面小组件快照同步应用自定义颜色、课名与教室备注，浅色自定义配色自动切换深色文字。
 - **我的页统一注册表与全页搜索**: 将详细设置、账号管理、学生等级卡、小组件、帮助、联系与关于等页面/行抽象为 `DetailedSettingsRegistry`、`MinePageRegistry`、`AccountRegistry`、`LevelCardRegistry`、`WidgetRegistry`、`HelpRegistry`、`ContactRegistry`、`AboutRegistry`，搜索索引 `MineSearchRegistry` 由注册表统一生成并覆盖整个「我的」页；页面标题、图标、路由与搜索锚点复用同一数据源。

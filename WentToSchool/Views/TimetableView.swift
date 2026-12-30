@@ -9,6 +9,8 @@ struct TimetableView: View {
 
     @State private var week = 1
     @State private var selection: ClassSlot?
+    @State private var pendingSelection: ClassSlot?
+    @State private var isDetailSheetActive = false
     @State private var showLogin = false
     @State private var showWeekPicker = false
     /// 上一次自动跳周时用的「学期标识」，防止切 tab 的 onAppear 把用户
@@ -26,15 +28,18 @@ struct TimetableView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(item: $selection) { slot in
+            .sheet(item: $selection, onDismiss: handleDetailDismiss) { slot in
                 CourseDetailSheet(
                     slot: slot,
+                    displayName: displayName(for: slot),
+                    displayRoom: displayRoom(for: slot),
                     timeText: timeText(for: slot),
                     color: effectiveCourseColor(
                         for: slot.name,
                         palette: CoursePalette(timetable: model.timetable)
                     )
                 )
+                .id(slot.id)
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
             }
@@ -249,6 +254,7 @@ struct TimetableView: View {
                                 slots: slots.filter { $0.day == day },
                                 rowHeight: rowHeight,
                                 columnWidth: columnWidth,
+                                totalHeight: totalHeight,
                                 highlight: isCurrentWeek && day == todayIndex,
                                 palette: palette
                             )
@@ -284,17 +290,18 @@ struct TimetableView: View {
     }
 
     private func dayColumn(slots: [ClassSlot], rowHeight: CGFloat,
-                           columnWidth: CGFloat, highlight: Bool,
+                           columnWidth: CGFloat, totalHeight: CGFloat, highlight: Bool,
                            palette: CoursePalette) -> some View {
         ZStack(alignment: .topLeading) {
             if highlight {
                 Rectangle()
                     .fill(Color.accentColor.opacity(0.045))
-                    .frame(width: columnWidth)
+                    .frame(width: columnWidth, height: totalHeight)
             }
 
             ForEach(layout(slots), id: \.slot.id) { placed in
                 let laneWidth = columnWidth / CGFloat(placed.lanes)
+                let blockHeight = rowHeight * CGFloat(placed.slot.length) - 1
                 let custom = model.courseCustomizations[placed.slot.name]
                 let customColor = custom?.colorHex.flatMap { WidgetStyleStore.color(fromHex: $0) }
                 let color = customColor ?? palette.color(for: placed.slot.name, scheme: colorScheme)
@@ -308,15 +315,36 @@ struct TimetableView: View {
                     displayRoom: displayRoom(for: placed.slot),
                     foreground: foreground
                 )
-                .frame(width: laneWidth - 1,
-                       height: rowHeight * CGFloat(placed.slot.length) - 1)
-                .offset(x: laneWidth * CGFloat(placed.lane) + 0.5,
-                        y: rowHeight * CGFloat(placed.slot.startPeriod - 1) + 0.5)
+                .frame(width: laneWidth - 1, height: blockHeight)
                 .contentShape(Rectangle())
-                .onTapGesture { selection = placed.slot }
+                .onTapGesture { presentDetail(for: placed.slot) }
+                .position(
+                    x: laneWidth * (CGFloat(placed.lane) + 0.5),
+                    y: rowHeight * CGFloat(placed.slot.startPeriod - 1) + blockHeight / 2 + 0.5
+                )
             }
         }
-        .frame(width: columnWidth, alignment: .topLeading)
+        .frame(width: columnWidth, height: totalHeight, alignment: .topLeading)
+    }
+
+    private func presentDetail(for slot: ClassSlot) {
+        if isDetailSheetActive {
+            pendingSelection = slot
+        } else {
+            selection = slot
+            isDetailSheetActive = true
+        }
+    }
+
+    private func handleDetailDismiss() {
+        isDetailSheetActive = false
+        guard let pending = pendingSelection else { return }
+        pendingSelection = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            selection = pending
+            isDetailSheetActive = true
+        }
     }
 
     private func effectiveCourseColor(for name: String, palette: CoursePalette) -> Color {
@@ -523,6 +551,8 @@ struct CourseBlock: View {
 
 struct CourseDetailSheet: View {
     let slot: ClassSlot
+    let displayName: String
+    let displayRoom: String
     let timeText: String
     let color: Color
 
@@ -539,8 +569,8 @@ struct CourseDetailSheet: View {
                     LabeledContent("时间",
                                    value: "周\(weekdayText) 第\(slot.startPeriod)-\(slot.endPeriod)节"
                                        + (timeText.isEmpty ? "" : "  \(timeText)"))
-                    if !slot.room.isEmpty {
-                        LabeledContent("地点", value: slot.room)
+                    if !displayRoom.isEmpty {
+                        LabeledContent("地点", value: displayRoom)
                     }
                     if !slot.teacher.isEmpty {
                         LabeledContent("教师", value: slot.teacher)
@@ -550,7 +580,7 @@ struct CourseDetailSheet: View {
                     }
                 }
             }
-            .navigationTitle(slot.name)
+            .navigationTitle(displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
