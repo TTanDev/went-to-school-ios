@@ -9,6 +9,8 @@ final class Store {
     private let keyBaseline = "wts_timetable_read_baseline"
     private let keyGrades = "wts_grades_v1"
     private let keyExams = "wts_exams_v1"
+    private let keyHistoryTerms = "wts_history_terms_v1"
+    private let keyHistoryTimetables = "wts_history_timetables_v1"
     private let keySilent = "wts_silent_refresh_enabled"
     private let keyMode = "wts_course_widget_mode"
     private let keyAppearance = "wts_appearance"
@@ -77,6 +79,37 @@ final class Store {
 
     func clearExams() {
         defaults.removeObject(forKey: keyExams)
+    }
+
+    // MARK: 历史课表（登录期间持久保留，退出登录 / 重新登录时清理）
+
+    func historyTerms() -> [JwxtDropOption]? {
+        guard let data = defaults.data(forKey: keyHistoryTerms) else { return nil }
+        return try? decoder.decode([JwxtDropOption].self, from: data)
+    }
+
+    func save(historyTerms: [JwxtDropOption]) {
+        if let data = try? encoder.encode(historyTerms) {
+            defaults.set(data, forKey: keyHistoryTerms)
+        }
+    }
+
+    func historyTimetables() -> [String: HistoryTimetable] {
+        guard let data = defaults.data(forKey: keyHistoryTimetables) else { return [:] }
+        return (try? decoder.decode([String: HistoryTimetable].self, from: data)) ?? [:]
+    }
+
+    func save(historyTimetable: HistoryTimetable) {
+        var map = historyTimetables()
+        map[historyTimetable.termCode] = historyTimetable
+        if let data = try? encoder.encode(map) {
+            defaults.set(data, forKey: keyHistoryTimetables)
+        }
+    }
+
+    func clearHistoryTimetables() {
+        defaults.removeObject(forKey: keyHistoryTerms)
+        defaults.removeObject(forKey: keyHistoryTimetables)
     }
 
     // MARK: 已读基线 / 静默刷新

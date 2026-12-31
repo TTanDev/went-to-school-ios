@@ -1,5 +1,11 @@
 # Changelog (Developer)
 
+## v1.8.0 (build 19) - 2026-12-31
+- **历史课表**: 新增 `HistoryTimetable` 模型与 `JwxtClient.fetchHistoryTerms` / `fetchHistoryTimetable`（学期列表复用 `getDropLists` `Ms_COMMON_FBXNXQ`，按 `xn/xq` Base64 参数请求 `wsxk.xskcb10319.jsp`）；新增 `HistoryTimetableView`（生活 → 学业服务 → 历史课表），支持学期菜单、只读课表、左右滑周与课表式周次浮窗、当前周/选中周高亮、只读课程详情；历史学期与各学期课表通过 `Store` 新增 Key 持久缓存，登录期间保留，退出登录/重新登录清空，且不参与任何手动/静默刷新状态机；`CoursePalette` 新增按 `[ClassSlot]` 初始化。
+- **查空教室**: 接入教务「公共查询 → 分教室查看空闲周次/节次」接口：`Ms_KBBP_FBXQLLJXAP` / `MsSchoolArea` / `MsSchoolArea_LF` / `MsSchoolArea_LF_JS` 下拉，POST `kbbp/dykb.fjsickkxzcjc_data.jsp`，`EmptyClassroomParser` 按 `background-color:red` 解析占用节次；`EmptyClassroomRoomNameParser` 适配标准房号、`—/ - 子号`、全角括号子号、括号备注及无数字场地名，剔除楼房与人数并按楼层 + 主房号 + 子号排序；`EmptyClassroomView` 提供校区/楼房选择（楼房默认「请选择楼房」）、`FloorRoomGridLayout` 楼层从高到低且楼层内从左下至右上自动换行、教室格子居中显示房号+房名、点击教室直接查询（无查询按钮、不默认选教室）、空数据 Toast、结果固定占位、周次自动定位当前周、左右滑周、悬浮 `WeekBubbleMenu`、当前周高亮与当天星期蓝字高亮（仅当前周）。
+- **课程备注保存修复**: 修复详细设置课表页 `CourseCustomizationSheet` 点击完成后课名/教室备注需第二次打开并完成才生效的问题（移除 `pendingAliasSave` 与 `onDismiss` 延迟提交，改为完成时直接提交、下滑关闭 `onDisappear` 兜底，`didCommitAliases` 防重复提交）。
+- **版本号**: 1.8.0 (build 19)。
+
 ## v1.7.1 (build 18) - 2026-12-30
 - **课表网格点击与课程详情修复**: 修复 `TimetableView.dayColumn` 点击命中区域偏移导致部分格子点击无反应或打开其他课程的问题（列容器补齐完整高度、色块改用 `.position` 定位并提前设置 `contentShape`/手势）；`CourseDetailSheet` 改为接收自定义 `displayName` 与 `displayRoom`，导航标题与地点正确显示课名备注和教室备注；修复课程详情抽屉关闭后立即点击下一格偶发变全屏的问题（固定 `.medium` detent、移除 detent 状态重置、旧抽屉完全关闭后再通过 `pendingSelection` 呈现新抽屉）。
 - **教务刷新与我的页卡片**: 「课表与教务」卡片改为始终显示，未同步时占位显示「本学期 / 上次更新：未同步」，未登录点击刷新直接打开教务登录；修复手动刷新结果 Alert 确认后变化详情抽屉被立即关闭的竞态（等待 Alert 收起后再呈现抽屉）；刷新中整行切换为「正在同步教务数据」/「正在后台更新」、整行 `.opacity(0.45)` 并禁用点击；移除手动刷新完成后的冗余顶部 Toast。

@@ -605,7 +605,11 @@ struct CoursePalette {
     private static let stride = 5
 
     init(timetable: Timetable?) {
-        let names = Set((timetable?.slots ?? []).map(\.name)).sorted()
+        self.init(slots: timetable?.slots ?? [])
+    }
+
+    init(slots: [ClassSlot]) {
+        let names = Set(slots.map(\.name)).sorted()
         var map: [String: Int] = [:]
         for (index, name) in names.enumerated() { map[name] = index }
         indexByName = map
@@ -641,5 +645,1008 @@ private extension Color {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard ui.getRed(&r, green: &g, blue: &b, alpha: &a) else { return false }
         return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.62
+    }
+}
+
+// MARK: - 历史课表
+
+struct HistoryTimetableView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    private let timeGutter: CGFloat = 30
+
+    @State private var availableTerms: [JwxtDropOption] = []
+    @State private var selectedTermCode = ""
+    @State private var history: HistoryTimetable?
+    @State private var loadingTerms = false
+    @State private var loadingTimetable = false
+    @State private var errorMessage: String?
+    @State private var week = 1
+    @State private var showWeekPicker = false
+    @State private var showLogin = false
+    @State private var selection: ClassSlot?
+    @State private var pendingSelection: ClassSlot?
+    @State private var isDetailSheetActive = false
+
+    private var historyTerms: [JwxtDropOption] {
+        guard let current = model.timetable else { return availableTerms }
+        let currentCode = "\(current.xn ?? "")\(current.xq ?? "")"
+        return availableTerms.filter { term in
+            if !currentCode.isEmpty && term.code == currentCode { return false }
+            if !current.term.isEmpty && term.name == current.term { return false }
+            return true
+        }
+    }
+
+    private var selectedTermName: String {
+        historyTerms.first(where: { $0.code == selectedTermCode })?.name
+            ?? history?.termName
+            ?? "选择学期"
+    }
+
+    var body: some View {
+        Group {
+            if !model.hasCredential {
+                notLoggedInView
+            } else if loadingTerms {
+                loadingView("正在查询历史学期…")
+            } else if let history {
+                historyContent(history)
+            } else if loadingTimetable {
+                loadingView("正在加载历史课表…")
+            } else {
+                emptyStateView
+            }
+        }
+        .navigationTitle("历史课表")
+        .navigationBarTitleDisplayMode(.inline)
+        .background(Color(.systemBackground).ignoresSafeArea())
+        .sheet(isPresented: $showLogin) {
+            JwxtLoginView()
+        }
+        .sheet(item: $selection, onDismiss: handleDetailDismiss) { slot in
+            CourseDetailSheet(
+                slot: slot,
+                displayName: slot.name,
+                displayRoom: slot.room,
+                timeText: timeText(for: slot),
+                color: CoursePalette(slots: history?.slots ?? []).color(for: slot.name, scheme: colorScheme)
+            )
+            .id(slot.id)
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+        }
+        .task(id: model.username) {
+            await reloadAll()
+        }
+    }
+
+    private var notLoggedInView: some View {
+        ContentUnavailableView {
+            Label("尚未登录教务账号", systemImage: "clock.arrow.circlepath")
+        } description: {
+            Text("登录后即可查询以往学期的课表")
+        } actions: {
+            Button("登录教务账号") { showLogin = true }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var emptyStateView: some View {
+        ContentUnavailableView {
+            Label(errorMessage == "暂无历史学期课表" ? "暂无历史学期课表" : "查询失败",
+                  systemImage: "clock.arrow.circlepath")
+        } description: {
+            Text(errorMessage ?? "教务系统暂无可查询的历史学期课表")
+        } actions: {
+            if model.hasCredential {
+                Button("重试") {
+                    Task { await reloadAll() }
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func loadingView(_ text: String) -> some View {
+        VStack(spacing: 12) {
+            ProgressView()
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @MainActor
+    private func reloadAll() async {
+        guard model.hasCredential else {
+            availableTerms = []
+            selectedTermCode = ""
+            history = nil
+            errorMessage = nil
+            loadingTerms = false
+            loadingTimetable = false
+            return
+        }
+        loadingTerms = true
+        loadingTimetable = false
+        errorMessage = nil
+        history = nil
+        selectedTermCode = ""
+        do {
+            let all = try await model.loadHistoryTerms()
+            availableTerms = all
+            let terms = historyTerms
+            if let first = terms.first {
+                selectedTermCode = first.code
+                loadingTerms = false
+                await loadTimetable(for: first)
+            } else {
+                loadingTerms = false
+                errorMessage = "暂无历史学期课表"
+            }
+        } catch {
+            loadingTerms = false
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func loadTimetable(for term: JwxtDropOption) async {
+        loadingTimetable = true
+        errorMessage = nil
+        history = nil
+        week = 1
+        do {
+            let result = try await model.loadHistoryTimetable(for: term)
+            guard selectedTermCode == term.code else { return }
+            history = result
+            week = 1
+            loadingTimetable = false
+        } catch {
+            guard selectedTermCode == term.code else { return }
+            errorMessage = error.localizedDescription
+            history = nil
+            loadingTimetable = false
+        }
+    }
+
+    private func selectTerm(_ term: JwxtDropOption) {
+        guard term.code != selectedTermCode || history == nil else { return }
+        selectedTermCode = term.code
+        week = 1
+        Task { await loadTimetable(for: term) }
+    }
+
+    @ViewBuilder
+    private func pillItem<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        let base = content()
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+        if #available(iOS 26.0, *) {
+            base.glassEffect(.regular.interactive(), in: .capsule)
+        } else {
+            base
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                )
+        }
+    }
+
+    private func headerRow(_ history: HistoryTimetable) -> some View {
+        HStack(spacing: 10) {
+            Menu {
+                ForEach(historyTerms) { term in
+                    Button {
+                        selectTerm(term)
+                    } label: {
+                        if term.code == selectedTermCode {
+                            Label(term.name, systemImage: "checkmark")
+                        } else {
+                            Text(term.name)
+                        }
+                    }
+                }
+            } label: {
+                pillItem {
+                    HStack(spacing: 4) {
+                        Text(selectedTermName)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .frame(maxWidth: 180, alignment: .leading)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 4)
+
+            Button {
+                withAnimation(.easeOut(duration: 0.08)) {
+                    showWeekPicker.toggle()
+                }
+            } label: {
+                pillItem {
+                    HStack(spacing: 4) {
+                        Text("第 \(week) 周")
+                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+    }
+
+    private func historyContent(_ history: HistoryTimetable) -> some View {
+        let palette = CoursePalette(slots: history.slots)
+        return VStack(spacing: 0) {
+            headerRow(history)
+            Divider()
+            GeometryReader { geo in
+                let columnWidth = (geo.size.width - timeGutter) / 7
+                VStack(spacing: 0) {
+                    weekStrip(columnWidth: columnWidth)
+                    Divider()
+                    GeometryReader { pagerGeo in
+                        ScrollView(.horizontal) {
+                            LazyHStack(spacing: 0) {
+                                ForEach(1...max(history.totalWeeks, 1), id: \.self) { value in
+                                    grid(history, week: value, palette: palette, columnWidth: columnWidth)
+                                        .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
+                                        .id(value)
+                                }
+                            }
+                            .scrollTargetLayout()
+                        }
+                        .scrollTargetBehavior(.paging)
+                        .scrollIndicators(.hidden)
+                        .scrollPosition(id: Binding(
+                            get: { week },
+                            set: { if let value = $0 { week = value } }
+                        ), anchor: .center)
+                    }
+                }
+            }
+            .id(history.termCode)
+        }
+        .overlay(alignment: .topTrailing) {
+            if showWeekPicker {
+                ZStack(alignment: .topTrailing) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .ignoresSafeArea()
+                        .onTapGesture { closeWeekPicker() }
+
+                    WeekBubbleMenu(
+                        totalWeeks: history.totalWeeks,
+                        currentWeek: 0,
+                        week: $week,
+                        onSelect: closeWeekPicker
+                    )
+                    .padding(.top, 54)
+                    .padding(.trailing, 12)
+                    .transition(.opacity)
+                }
+            }
+        }
+    }
+
+    private func closeWeekPicker() {
+        withAnimation(.easeOut(duration: 0.08)) {
+            showWeekPicker = false
+        }
+    }
+
+    private func weekStrip(columnWidth: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            Color.clear.frame(width: timeGutter, height: 1)
+            ForEach(0..<7, id: \.self) { index in
+                Text(weekdayName(index + 1))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: columnWidth)
+            }
+        }
+        .padding(.vertical, 9)
+    }
+
+    private func grid(_ history: HistoryTimetable, week: Int, palette: CoursePalette,
+                      columnWidth: CGFloat) -> some View {
+        let rows = history.maxPeriod
+        let slots = history.slots(inWeek: week)
+        return GeometryReader { geo in
+            let rowHeight = max(geo.size.height / CGFloat(rows), 44)
+            let totalHeight = rowHeight * CGFloat(rows)
+            ScrollView(.vertical, showsIndicators: false) {
+                ZStack(alignment: .topLeading) {
+                    Canvas { context, size in
+                        var path = Path()
+                        for i in 1..<rows {
+                            let y = CGFloat(i) * rowHeight - 0.25
+                            path.move(to: CGPoint(x: 0, y: y))
+                            path.addLine(to: CGPoint(x: size.width, y: y))
+                        }
+                        for i in 0...7 {
+                            let x = timeGutter + CGFloat(i) * columnWidth - 0.25
+                            path.move(to: CGPoint(x: x, y: 0))
+                            path.addLine(to: CGPoint(x: x, y: size.height))
+                        }
+                        context.stroke(path,
+                                       with: .color(Color(.separator).opacity(0.7)),
+                                       lineWidth: 0.5)
+                    }
+                    .frame(width: geo.size.width, height: totalHeight)
+                    .allowsHitTesting(false)
+
+                    HStack(alignment: .top, spacing: 0) {
+                        timeLabels(rows: rows, rowHeight: rowHeight)
+                            .frame(width: timeGutter)
+                        ForEach(1...7, id: \.self) { day in
+                            dayColumn(
+                                slots: slots.filter { $0.day == day },
+                                rowHeight: rowHeight,
+                                columnWidth: columnWidth,
+                                totalHeight: totalHeight,
+                                palette: palette
+                            )
+                        }
+                    }
+                    .frame(width: geo.size.width, height: totalHeight, alignment: .topLeading)
+                }
+                .frame(width: geo.size.width, height: totalHeight)
+                .overlay(alignment: .bottom) {
+                    if slots.isEmpty {
+                        Text("本周没有课")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
+                            .padding(.bottom, 24)
+                    }
+                }
+            }
+        }
+    }
+
+    private func timeLabels(rows: Int, rowHeight: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            ForEach(1...rows, id: \.self) { i in
+                Text(model.period(i)?.startLabel ?? "")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 4)
+                    .frame(height: rowHeight, alignment: .top)
+            }
+        }
+    }
+
+    private func dayColumn(slots: [ClassSlot], rowHeight: CGFloat,
+                           columnWidth: CGFloat, totalHeight: CGFloat,
+                           palette: CoursePalette) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(layout(slots), id: \.slot.id) { placed in
+                let laneWidth = columnWidth / CGFloat(placed.lanes)
+                let blockHeight = rowHeight * CGFloat(placed.slot.length) - 1
+                let color = palette.color(for: placed.slot.name, scheme: colorScheme)
+                CourseBlock(
+                    slot: placed.slot,
+                    color: color,
+                    displayName: placed.slot.name,
+                    displayRoom: placed.slot.room,
+                    foreground: .white
+                )
+                .frame(width: laneWidth - 1, height: blockHeight)
+                .contentShape(Rectangle())
+                .onTapGesture { presentDetail(for: placed.slot) }
+                .position(
+                    x: laneWidth * (CGFloat(placed.lane) + 0.5),
+                    y: rowHeight * CGFloat(placed.slot.startPeriod - 1) + blockHeight / 2 + 0.5
+                )
+            }
+        }
+        .frame(width: columnWidth, height: totalHeight, alignment: .topLeading)
+    }
+
+    private func presentDetail(for slot: ClassSlot) {
+        if isDetailSheetActive {
+            pendingSelection = slot
+        } else {
+            selection = slot
+            isDetailSheetActive = true
+        }
+    }
+
+    private func handleDetailDismiss() {
+        isDetailSheetActive = false
+        guard let pending = pendingSelection else { return }
+        pendingSelection = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            selection = pending
+            isDetailSheetActive = true
+        }
+    }
+
+    private func timeText(for slot: ClassSlot) -> String {
+        guard let a = model.period(slot.startPeriod),
+              let b = model.period(slot.endPeriod) else { return "" }
+        return "\(a.startLabel)–\(b.endLabel)"
+    }
+
+    private func weekdayName(_ index: Int) -> String {
+        ["一", "二", "三", "四", "五", "六", "日"][max(0, min(6, index - 1))]
+    }
+
+    private struct Placed {
+        let slot: ClassSlot
+        let lane: Int
+        let lanes: Int
+    }
+
+    private func layout(_ slots: [ClassSlot]) -> [Placed] {
+        guard !slots.isEmpty else { return [] }
+        let sorted = slots.sorted { $0.startPeriod < $1.startPeriod }
+        var clusters: [[ClassSlot]] = []
+        for slot in sorted {
+            if let last = clusters.last {
+                let maxEnd = last.map(\.endPeriod).max() ?? 0
+                if slot.startPeriod <= maxEnd {
+                    clusters[clusters.count - 1].append(slot)
+                } else {
+                    clusters.append([slot])
+                }
+            } else {
+                clusters.append([slot])
+            }
+        }
+
+        var result: [Placed] = []
+        for cluster in clusters {
+            var laneEnds: [Int] = []
+            var laneOf: [String: Int] = [:]
+            for slot in cluster {
+                var lane = -1
+                for (i, end) in laneEnds.enumerated() where end < slot.startPeriod {
+                    lane = i
+                    break
+                }
+                if lane < 0 {
+                    lane = laneEnds.count
+                    laneEnds.append(slot.endPeriod)
+                } else {
+                    laneEnds[lane] = slot.endPeriod
+                }
+                laneOf[slot.id] = lane
+            }
+            let lanes = max(laneEnds.count, 1)
+            for slot in cluster {
+                result.append(Placed(slot: slot, lane: laneOf[slot.id] ?? 0, lanes: lanes))
+            }
+        }
+        return result
+    }
+}
+
+// MARK: - 查空教室
+
+struct EmptyClassroomView: View {
+    @EnvironmentObject private var model: AppModel
+
+    @State private var terms: [JwxtDropOption] = []
+    @State private var campuses: [JwxtDropOption] = []
+    @State private var buildings: [JwxtDropOption] = []
+    @State private var rooms: [EmptyClassroomRoomOption] = []
+    @State private var selectedTermCode = ""
+    @State private var selectedCampusCode = ""
+    @State private var selectedBuildingCode = ""
+    @State private var selectedRoomCode = ""
+    @State private var loadingOptions = false
+    @State private var querying = false
+    @State private var result: EmptyClassroomRoom?
+    @State private var selectedWeek = 1
+    @State private var showWeekPicker = false
+    @State private var errorMessage: String?
+    @State private var showLogin = false
+
+    private var selectedTermName: String {
+        terms.first(where: { $0.code == selectedTermCode })?.name ?? ""
+    }
+
+    private var roomGroups: [(floor: Int, rooms: [EmptyClassroomRoomOption])] {
+        let grouped = Dictionary(grouping: rooms, by: { $0.floor })
+        return grouped.keys.sorted(by: >).map { floor in
+            (floor, grouped[floor] ?? [])
+        }
+    }
+
+    private var todayWeekday: Int {
+        let weekday = Calendar.current.component(.weekday, from: Date())
+        return (weekday + 5) % 7 + 1
+    }
+
+    var body: some View {
+        Group {
+            if !model.hasCredential {
+                notLoggedInView
+            } else {
+                queryForm
+            }
+        }
+        .navigationTitle("查空教室")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showLogin) {
+            JwxtLoginView()
+        }
+        .overlay(alignment: .topTrailing) {
+            if showWeekPicker, let result {
+                let maxWeek = max(result.weeks.map(\.week).max() ?? selectedWeek, 1)
+                ZStack(alignment: .topTrailing) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .ignoresSafeArea()
+                        .onTapGesture { showWeekPicker = false }
+                    WeekBubbleMenu(
+                        totalWeeks: maxWeek,
+                        currentWeek: model.currentWeek,
+                        week: $selectedWeek,
+                        onSelect: { showWeekPicker = false }
+                    )
+                    .padding(.top, 54)
+                    .padding(.trailing, 12)
+                    .transition(.opacity)
+                }
+            }
+        }
+        .task(id: model.username) {
+            await loadInitial()
+        }
+    }
+
+    private var notLoggedInView: some View {
+        ContentUnavailableView {
+            Label("尚未登录教务账号", systemImage: "building.2")
+        } description: {
+            Text("登录后可查询指定教室的空闲周次与节次")
+        } actions: {
+            Button("登录教务账号") { showLogin = true }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var queryForm: some View {
+        List {
+            if let errorMessage {
+                Section {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+            }
+
+            Section {
+                if loadingOptions && campuses.isEmpty {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
+                    }
+                    .padding(.vertical, 8)
+                } else {
+                    Picker("校区", selection: Binding(
+                        get: { selectedCampusCode },
+                        set: { code in
+                            guard code != selectedCampusCode else { return }
+                            selectedCampusCode = code
+                            selectedBuildingCode = ""
+                            buildings = []
+                            rooms = []
+                            selectedRoomCode = ""
+                            result = nil
+                            showWeekPicker = false
+                            errorMessage = nil
+                            Task { await loadBuildings(for: code) }
+                        }
+                    )) {
+                        ForEach(campuses) { option in
+                            Text(option.name).tag(option.code)
+                        }
+                    }
+                    .pickerStyle(.menu)
+
+                    Picker("楼房", selection: Binding(
+                        get: { selectedBuildingCode },
+                        set: { code in
+                            guard code != selectedBuildingCode else { return }
+                            selectedBuildingCode = code
+                            rooms = []
+                            selectedRoomCode = ""
+                            result = nil
+                            showWeekPicker = false
+                            errorMessage = nil
+                            if !code.isEmpty {
+                                Task { await loadRooms(forBuilding: code) }
+                            }
+                        }
+                    )) {
+                        Text("请选择楼房").tag("")
+                        ForEach(buildings) { option in
+                            Text(option.name).tag(option.code)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(buildings.isEmpty)
+                }
+            } header: {
+                Text("查询条件")
+            } footer: {
+                if !selectedTermName.isEmpty {
+                    Text("当前查询学期：\(selectedTermName)")
+                }
+            }
+
+            Section {
+                if rooms.isEmpty {
+                    Text(selectedBuildingCode.isEmpty ? "请选择楼房" : "该楼房暂无教室")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 16)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(roomGroups.enumerated()), id: \.offset) { index, group in
+                            if index > 0 {
+                                Divider()
+                            }
+                            FloorRoomGridLayout(spacing: 8, minCellWidth: 92, cellHeight: 56) {
+                                ForEach(group.rooms) { option in
+                                    roomCell(option)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            } header: {
+                Text("选择教室")
+            }
+
+            Section {
+                if let result {
+                    resultContent(result)
+                        .opacity(querying ? 0.45 : 1)
+                    if querying {
+                        HStack(spacing: 6) {
+                            Spacer()
+                            ProgressView()
+                            Text("正在查询…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                    }
+                } else if querying {
+                    HStack(spacing: 8) {
+                        Spacer()
+                        ProgressView()
+                        Text("正在查询空闲节次…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .frame(minHeight: 180)
+                } else {
+                    Text("点击上方教室查看空闲节次")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 200)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private func roomCell(_ option: EmptyClassroomRoomOption) -> some View {
+        let selected = option.code == selectedRoomCode
+        return Button {
+            if selected && result != nil {
+                return
+            }
+            selectedRoomCode = option.code
+            errorMessage = nil
+            Task { await performQuery(room: option) }
+        } label: {
+            VStack(alignment: .center, spacing: 2) {
+                Text(option.roomNumber)
+                    .font(.system(size: 16, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                if !option.roomName.isEmpty {
+                    Text(option.roomName)
+                        .font(.caption2)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(selected ? Color.white.opacity(0.9) : Color.secondary)
+                }
+            }
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 8)
+            .frame(height: 56, alignment: .center)
+            .background(
+                selected ? Color.accentColor : Color.primary.opacity(0.06),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func resultContent(_ room: EmptyClassroomRoom) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(room.roomName)
+                    .font(.headline)
+                Text("\(room.roomType) · 容量 \(room.capacity)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button {
+                withAnimation(.easeOut(duration: 0.08)) {
+                    showWeekPicker.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("周次")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text("第 \(selectedWeek) 周")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.primary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            let maxRows = room.weeks.map { $0.rows.count }.max() ?? 0
+            if maxRows > 0 {
+                weekdayHeader
+                TabView(selection: $selectedWeek) {
+                    ForEach(room.weeks) { weekData in
+                        VStack(spacing: 4) {
+                            ForEach(Array(weekData.rows.enumerated()), id: \.offset) { _, row in
+                                availabilityRow(row)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .tag(weekData.week)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: CGFloat(maxRows) * 34)
+                Text("绿色为空闲，红色为占用")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var weekdayHeader: some View {
+        HStack(spacing: 4) {
+            Text("节次")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 38)
+            let weekdays = ["一", "二", "三", "四", "五", "六", "日"]
+            ForEach(Array(weekdays.enumerated()), id: \.offset) { index, day in
+                let isToday = selectedWeek == model.currentWeek && todayWeekday == index + 1
+                Text(day)
+                    .font(.caption2.weight(isToday ? .bold : .semibold))
+                    .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func availabilityRow(_ row: EmptyClassroomRow) -> some View {
+        HStack(spacing: 4) {
+            Text(row.label)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(width: 38)
+            ForEach(0..<7, id: \.self) { day in
+                let occupied = day < row.occupiedDays.count && row.occupiedDays[day]
+                Text(occupied ? "占" : "空")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 30)
+                    .background(
+                        occupied ? Color.red.opacity(0.72) : Color.green.opacity(0.72),
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    )
+            }
+        }
+    }
+
+    @MainActor
+    private func loadInitial() async {
+        guard model.hasCredential else {
+            terms = []
+            campuses = []
+            buildings = []
+            rooms = []
+            selectedTermCode = ""
+            selectedCampusCode = ""
+            selectedBuildingCode = ""
+            selectedRoomCode = ""
+            result = nil
+            showWeekPicker = false
+            errorMessage = nil
+            loadingOptions = false
+            querying = false
+            return
+        }
+        loadingOptions = true
+        querying = false
+        errorMessage = nil
+        result = nil
+        showWeekPicker = false
+        do {
+            let termList = try await model.loadEmptyClassroomTerms()
+            let campusList = try await model.loadEmptyClassroomCampuses()
+            terms = termList
+            campuses = campusList
+            selectedTermCode = termList.first?.code ?? ""
+            selectedCampusCode = campusList.first?.code ?? ""
+            buildings = []
+            rooms = []
+            selectedBuildingCode = ""
+            selectedRoomCode = ""
+            if let campus = campusList.first {
+                buildings = try await model.loadEmptyClassroomBuildings(campusCode: campus.code)
+            }
+            if campusList.isEmpty {
+                errorMessage = "未获取到校区信息"
+            }
+            loadingOptions = false
+        } catch {
+            loadingOptions = false
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func loadBuildings(for campusCode: String) async {
+        loadingOptions = true
+        errorMessage = nil
+        result = nil
+        showWeekPicker = false
+        buildings = []
+        rooms = []
+        selectedBuildingCode = ""
+        selectedRoomCode = ""
+        do {
+            buildings = try await model.loadEmptyClassroomBuildings(campusCode: campusCode)
+            loadingOptions = false
+        } catch {
+            loadingOptions = false
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func loadRooms(forBuilding buildingCode: String) async {
+        loadingOptions = true
+        errorMessage = nil
+        result = nil
+        showWeekPicker = false
+        rooms = []
+        selectedRoomCode = ""
+        do {
+            let rawRooms = try await model.loadEmptyClassroomRooms(
+                campusCode: selectedCampusCode,
+                buildingCode: buildingCode
+            )
+            rooms = EmptyClassroomRoomNameParser.parse(options: rawRooms)
+            selectedRoomCode = ""
+            loadingOptions = false
+        } catch {
+            loadingOptions = false
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func performQuery(room: EmptyClassroomRoomOption) async {
+        guard let term = terms.first(where: { $0.code == selectedTermCode }),
+              let campus = campuses.first(where: { $0.code == selectedCampusCode }),
+              let building = buildings.first(where: { $0.code == selectedBuildingCode }) else {
+            errorMessage = "请先选择校区和楼房"
+            return
+        }
+        let requestedCode = room.code
+        querying = true
+        errorMessage = nil
+        do {
+            let data = try await model.loadEmptyClassroomSchedule(
+                termCode: term.code,
+                campusCode: campus.code,
+                buildingCode: building.code,
+                roomCode: room.code
+            )
+            guard selectedRoomCode == requestedCode else { return }
+            result = data
+            selectedWeek = nearestWeek(in: data.weeks, current: model.currentWeek)
+            showWeekPicker = false
+            querying = false
+        } catch {
+            guard selectedRoomCode == requestedCode else { return }
+            querying = false
+            result = nil
+            showWeekPicker = false
+            AppToastCenter.shared.show(error.localizedDescription)
+        }
+    }
+
+    private func nearestWeek(in weeks: [EmptyClassroomWeek], current: Int) -> Int {
+        guard let first = weeks.first else { return 1 }
+        if weeks.contains(where: { $0.week == current }) { return current }
+        return weeks.min(by: { abs($0.week - current) < abs($1.week - current) })?.week ?? first.week
+    }
+}
+
+private struct FloorRoomGridLayout: Layout {
+    let spacing: CGFloat
+    let minCellWidth: CGFloat
+    let cellHeight: CGFloat
+
+    private func columnCount(for width: CGFloat) -> Int {
+        max(1, Int((width + spacing) / (minCellWidth + spacing)))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 300
+        let cols = columnCount(for: width)
+        let rows = Int(ceil(Double(subviews.count) / Double(cols)))
+        let height = CGFloat(rows) * cellHeight + CGFloat(max(rows - 1, 0)) * spacing
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let cols = columnCount(for: bounds.width)
+        let cellWidth = (bounds.width - CGFloat(cols - 1) * spacing) / CGFloat(cols)
+        let totalRows = Int(ceil(Double(subviews.count) / Double(cols)))
+        for (index, subview) in subviews.enumerated() {
+            let row = index / cols
+            let col = index % cols
+            // 房号从小到大、从下往上排：第一行在最底部，顶部最后一行不足时自然留空在右侧
+            let displayRow = totalRows - 1 - row
+            let x = bounds.minX + CGFloat(col) * (cellWidth + spacing)
+            let y = bounds.minY + CGFloat(displayRow) * (cellHeight + spacing)
+            subview.place(
+                at: CGPoint(x: x, y: y),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: cellWidth, height: cellHeight)
+            )
+        }
     }
 }

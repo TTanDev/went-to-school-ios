@@ -34,10 +34,14 @@ final class AppModel: ObservableObject {
     private let store = Store.shared
     /// 常驻会话对象：课表与成绩共用同一条教务登录态
     private let client = JwxtClient()
+    private var historyTermsCache: [JwxtDropOption]?
+    private var historyTimetableCache: [String: HistoryTimetable] = [:]
 
     static let widgetModeLabels = ["智能切换", "只显示下一节", "今日全部课程"]
 
     init() {
+        historyTermsCache = store.historyTerms()
+        historyTimetableCache = store.historyTimetables()
         let saved = store.timetable()
         let baseline = store.readBaseline()
         let periodList = PeriodTime.default
@@ -92,6 +96,9 @@ final class AppModel: ObservableObject {
             store.save(result)
             store.saveReadBaseline(result)
             unreadDiff = TimetableDiff.compare(result, result) { period($0) }
+            historyTermsCache = nil
+            historyTimetableCache.removeAll()
+            store.clearHistoryTimetables()
             syncWidgetSnapshot()
             AppLog.shared.i("教务登录成功，课表共 \(result.slots.count) 条")
         } catch {
@@ -155,6 +162,93 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: - 查空教室
+
+    func loadEmptyClassroomTerms() async throws -> [JwxtDropOption] {
+        guard let user = store.username, let pass = store.password else {
+            throw JwxtError.message("请先登录教务账号")
+        }
+        return try await client.fetchEmptyClassroomTerms(username: user, password: pass)
+    }
+
+    func loadEmptyClassroomCampuses() async throws -> [JwxtDropOption] {
+        guard let user = store.username, let pass = store.password else {
+            throw JwxtError.message("请先登录教务账号")
+        }
+        return try await client.fetchEmptyClassroomCampuses(username: user, password: pass)
+    }
+
+    func loadEmptyClassroomBuildings(campusCode: String) async throws -> [JwxtDropOption] {
+        guard let user = store.username, let pass = store.password else {
+            throw JwxtError.message("请先登录教务账号")
+        }
+        return try await client.fetchEmptyClassroomBuildings(
+            username: user,
+            password: pass,
+            campusCode: campusCode
+        )
+    }
+
+    func loadEmptyClassroomRooms(campusCode: String, buildingCode: String) async throws -> [JwxtDropOption] {
+        guard let user = store.username, let pass = store.password else {
+            throw JwxtError.message("请先登录教务账号")
+        }
+        return try await client.fetchEmptyClassroomRooms(
+            username: user,
+            password: pass,
+            campusCode: campusCode,
+            buildingCode: buildingCode
+        )
+    }
+
+    func loadEmptyClassroomSchedule(
+        termCode: String,
+        campusCode: String,
+        buildingCode: String,
+        roomCode: String
+    ) async throws -> EmptyClassroomRoom {
+        guard let user = store.username, let pass = store.password else {
+            throw JwxtError.message("请先登录教务账号")
+        }
+        return try await client.fetchEmptyClassroomSchedule(
+            username: user,
+            password: pass,
+            termCode: termCode,
+            campusCode: campusCode,
+            buildingCode: buildingCode,
+            roomCode: roomCode
+        )
+    }
+
+    // MARK: - 历史课表
+
+    func loadHistoryTerms() async throws -> [JwxtDropOption] {
+        if let cached = historyTermsCache { return cached }
+        guard let user = store.username, let pass = store.password else {
+            throw JwxtError.message("请先登录教务账号")
+        }
+        let terms = try await client.fetchHistoryTerms(username: user, password: pass)
+        historyTermsCache = terms
+        store.save(historyTerms: terms)
+        return terms
+    }
+
+    func loadHistoryTimetable(for term: JwxtDropOption) async throws -> HistoryTimetable {
+        if let cached = historyTimetableCache[term.code] { return cached }
+        guard let user = store.username, let pass = store.password else {
+            throw JwxtError.message("请先登录教务账号")
+        }
+        let result = try await client.fetchHistoryTimetable(
+            username: user,
+            password: pass,
+            termCode: term.code,
+            termName: term.name
+        )
+        historyTimetableCache[term.code] = result
+        store.save(historyTimetable: result)
+        return result
+    }
+
     // MARK: - 考试安排
 
     @discardableResult
@@ -207,6 +301,9 @@ final class AppModel: ObservableObject {
         gradesError = nil
         examsError = nil
         unreadDiff = .empty
+        historyTermsCache = nil
+        historyTimetableCache.removeAll()
+        store.clearHistoryTimetables()
         WidgetCenter.shared.reloadAllTimelines()
         AppLog.shared.i("已退出教务账号")
     }

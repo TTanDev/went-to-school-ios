@@ -152,6 +152,100 @@ final class JwxtClient {
         )
     }
 
+    // MARK: - 历史课表（学期列表复用考试学期下拉 + 指定学期课表接口）
+
+    /// 获取教务可检索的学期列表（按学期码倒序）
+    func fetchHistoryTerms(username: String, password: String) async throws -> [JwxtDropOption] {
+        try await ensureLoggedIn(username: username, password: password)
+        do {
+            return try await fetchHistoryTermOptionsWithActiveSession()
+        } catch JwxtExamsParser.ParseError.invalidSession {
+            try await login(username: username, password: password)
+            return try await fetchHistoryTermOptionsWithActiveSession()
+        }
+    }
+
+    private func fetchHistoryTermOptionsWithActiveSession() async throws -> [JwxtDropOption] {
+        let data = try await send(
+            "POST",
+            "/frame/droplist/getDropLists.action",
+            body: "comboBoxName=Ms_COMMON_FBXNXQ&paramValue=xtdm%3Djw%26zxtdm%3D7%26kgmc%3Dkw_fbksap",
+            referer: "\(Self.baseURL)/",
+            xhr: true
+        )
+        return try decodeDropList(data).sorted { $0.code > $1.code }
+    }
+
+    /// 抓取指定历史学期的课表（只读，不写当前课表与小组件）
+    func fetchHistoryTimetable(
+        username: String,
+        password: String,
+        termCode: String,
+        termName: String
+    ) async throws -> HistoryTimetable {
+        try await ensureLoggedIn(username: username, password: password)
+        do {
+            return try await fetchHistoryTimetableWithActiveSession(
+                termCode: termCode,
+                termName: termName
+            )
+        } catch let error as JwxtError {
+            if case .message(let message) = error,
+               message.contains("没有查询到课程") || message.contains("学期编码格式异常") {
+                throw error
+            }
+            try await login(username: username, password: password)
+            return try await fetchHistoryTimetableWithActiveSession(
+                termCode: termCode,
+                termName: termName
+            )
+        } catch {
+            try await login(username: username, password: password)
+            return try await fetchHistoryTimetableWithActiveSession(
+                termCode: termCode,
+                termName: termName
+            )
+        }
+    }
+
+    private func fetchHistoryTimetableWithActiveSession(
+        termCode: String,
+        termName: String
+    ) async throws -> HistoryTimetable {
+        let main = try await text("/frame/home/js/SetMainInfo.jsp")
+        let userCode = pick("G_USER_CODE", in: main) ?? ""
+        guard !userCode.isEmpty else { throw JwxtError.message("登录态失效，请重试") }
+
+        let xn = String(termCode.prefix(4))
+        let xq = String(termCode.dropFirst(4))
+        guard xn.count == 4, !xq.isEmpty else {
+            throw JwxtError.message("学期编码格式异常：\(termCode)")
+        }
+
+        let params = "xn=\(xn)&xq=\(xq)&xh=\(userCode)"
+        let encoded = Data(params.utf8).base64EncodedString().urlEncoded()
+        let gridData = try await send(
+            "GET", "/student/wsxk.xskcb10319.jsp?params=\(encoded)",
+            referer: "\(Self.baseURL)/student/xkjg.wdkb.jsp"
+        )
+        let parsed = JwxtParser.parse(JwxtGradesParser.decodeHTML(gridData))
+        guard !parsed.courses.isEmpty else {
+            throw JwxtError.message("该学期没有查询到课程")
+        }
+        let slots = parsed.courses.map { c in
+            ClassSlot(name: c.name, teacher: c.teacher, room: c.room, day: c.day,
+                      startPeriod: c.startPeriod, endPeriod: c.endPeriod, weeks: c.weeks)
+        }
+        return HistoryTimetable(
+            termCode: termCode,
+            termName: termName,
+            xn: xn,
+            xq: xq,
+            slots: slots,
+            updatedAt: Date()
+        )
+    }
+
     /// 复用当前教务 Cookie 拉取学籍基本信息（入学时间 / 性别 / 出生日期），异常时静默兜底不影响课表同步
     private func fetchStudentBaseInfoWithActiveSession() async -> (enrollmentDate: String?, gender: String?, birthday: String?) {
         do {
@@ -299,6 +393,135 @@ final class JwxtClient {
             throw JwxtError.message("获取学期或考试轮次失败，返回格式异常")
         }
         return list
+    }
+
+    // MARK: - 查空教室（公共查询 → 分教室查看空闲周次/节次）
+
+    private func withSessionRetry<T>(
+        username: String,
+        password: String,
+        _ operation: () async throws -> T
+    ) async throws -> T {
+        try await ensureLoggedIn(username: username, password: password)
+        do {
+            return try await operation()
+        } catch JwxtExamsParser.ParseError.invalidSession {
+            try await login(username: username, password: password)
+            return try await operation()
+        }
+    }
+
+    private func fetchEmptyClassroomDropList(
+        comboBoxName: String,
+        paramValue: String = "",
+        isMultiple: Bool = false
+    ) async throws -> [JwxtDropOption] {
+        var fields: [(String, String)] = [
+            ("comboBoxName", comboBoxName),
+            ("paramValue", paramValue),
+            ("isYXB", "0"),
+            ("isCDDW", "0"),
+            ("isSXQ", "0"),
+            ("isDJKSLB", "0"),
+            ("isZY", "0")
+        ]
+        if isMultiple { fields.append(("isMultiple", "2")) }
+        let body = fields.map { "\($0.0)=\($0.1.urlEncoded())" }.joined(separator: "&")
+        let data = try await send(
+            "POST",
+            "/frame/droplist/getDropLists.action",
+            body: body,
+            referer: "\(Self.baseURL)/",
+            xhr: true
+        )
+        return try decodeDropList(data)
+    }
+
+    func fetchEmptyClassroomTerms(username: String, password: String) async throws -> [JwxtDropOption] {
+        try await withSessionRetry(username: username, password: password) {
+            try await fetchEmptyClassroomDropList(comboBoxName: "Ms_KBBP_FBXQLLJXAP")
+        }
+    }
+
+    func fetchEmptyClassroomCampuses(username: String, password: String) async throws -> [JwxtDropOption] {
+        try await withSessionRetry(username: username, password: password) {
+            try await fetchEmptyClassroomDropList(comboBoxName: "MsSchoolArea")
+        }
+    }
+
+    func fetchEmptyClassroomBuildings(
+        username: String,
+        password: String,
+        campusCode: String
+    ) async throws -> [JwxtDropOption] {
+        try await withSessionRetry(username: username, password: password) {
+            try await fetchEmptyClassroomDropList(
+                comboBoxName: "MsSchoolArea_LF",
+                paramValue: "ssxq=\(campusCode)",
+                isMultiple: true
+            )
+        }
+    }
+
+    func fetchEmptyClassroomRooms(
+        username: String,
+        password: String,
+        campusCode: String,
+        buildingCode: String
+    ) async throws -> [JwxtDropOption] {
+        try await withSessionRetry(username: username, password: password) {
+            try await fetchEmptyClassroomDropList(
+                comboBoxName: "MsSchoolArea_LF_JS",
+                paramValue: "ssxq=\(campusCode)&ssjzw_m=\(buildingCode)",
+                isMultiple: true
+            )
+        }
+    }
+
+    func fetchEmptyClassroomSchedule(
+        username: String,
+        password: String,
+        termCode: String,
+        campusCode: String,
+        buildingCode: String,
+        roomCode: String
+    ) async throws -> EmptyClassroomRoom {
+        try await withSessionRetry(username: username, password: password) {
+            let parts = termCode.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            let xn = parts.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let xq = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines) : "0"
+            guard let year = Int(xn) else {
+                throw JwxtError.message("学期编码格式异常：\(termCode)")
+            }
+            let fields: [(String, String)] = [
+                ("xn", xn),
+                ("xn1", String(year + 1)),
+                ("_xq", xq == "0" ? "第一学期" : "第二学期"),
+                ("xq_m", xq),
+                ("xqskzs", "18"),
+                ("selXQ", campusCode),
+                ("selLF", buildingCode),
+                ("selJSI", roomCode),
+                ("selJSLX", ""),
+                ("txtZC", ""),
+                ("jslx", ""),
+                ("lowlimit", ""),
+                ("rad_jc", "0")
+            ]
+            let body = fields.map { "\($0.0)=\($0.1.urlEncoded())" }.joined(separator: "&")
+            let data = try await send(
+                "POST",
+                "/kbbp/dykb.fjsickkxzcjc_data.jsp",
+                body: body,
+                referer: "\(Self.baseURL)/kbbp/dykb.fjsickkxzcjc.html?menucode=SB12&bqflag=1",
+                xhr: true
+            )
+            let html = JwxtGradesParser.decodeHTML(data)
+            if html.contains("cas/login.action") || html.contains("无效访问请求") {
+                throw JwxtExamsParser.ParseError.invalidSession
+            }
+            return try EmptyClassroomParser.parse(html)
+        }
     }
 
     // MARK: - 内部

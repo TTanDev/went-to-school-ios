@@ -5,6 +5,8 @@ enum LifeRoute: Hashable {
     case showerBills
     case grades
     case exams
+    case emptyClassroom
+    case historyTimetable
 }
 
 /// 生活页：
@@ -107,6 +109,10 @@ struct LifeView: View {
                     GradesView()
                 case .exams:
                     ExamsView()
+                case .emptyClassroom:
+                    EmptyClassroomView()
+                case .historyTimetable:
+                    HistoryTimetableView()
                 }
             }
             .refreshable {
@@ -535,6 +541,54 @@ struct LifeView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                         Text(examSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
+            NavigationLink(value: LifeRoute.emptyClassroom) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.green.opacity(0.14))
+                            .frame(width: 38, height: 38)
+                        Image(systemName: "building.2.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.green)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("查空教室")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text("按校区、楼房、教室查看空闲节次")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
+            NavigationLink(value: LifeRoute.historyTimetable) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.teal.opacity(0.14))
+                            .frame(width: 38, height: 38)
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.teal)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("历史课表")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(model.hasCredential ? "查询以往学期课表" : "登录教务账号后可查询历史课表")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

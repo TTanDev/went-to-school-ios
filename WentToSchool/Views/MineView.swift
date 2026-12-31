@@ -108,7 +108,7 @@ struct MineView: View {
     @FocusState private var searchFieldFocused: Bool
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.8.0"
     }
 
     private var accountSummaryText: String {
@@ -1689,11 +1689,11 @@ private struct VersionInfoView: View {
     @State private var showUpdateAlert = false
 
     private var shortVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.8.0"
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "18"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "19"
     }
 
     var body: some View {
@@ -2216,17 +2216,10 @@ private struct CourseAppearanceTarget: Identifiable {
     }
 }
 
-private struct PendingCourseAliasSave {
-    let courseName: String
-    let displayName: String
-    let roomAliases: [String: String]
-}
-
 private struct CourseAppearanceView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.colorScheme) private var colorScheme
     @State private var editingTarget: CourseAppearanceTarget?
-    @State private var pendingAliasSave: PendingCourseAliasSave?
 
     private var courseNames: [String] {
         guard let timetable = model.timetable else { return [] }
@@ -2258,31 +2251,21 @@ private struct CourseAppearanceView: View {
         }
         .navigationTitle("课表")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editingTarget, onDismiss: commitPendingAliases) { target in
+        .sheet(item: $editingTarget) { target in
             CourseCustomizationSheet(
                 courseName: target.name,
                 initial: model.customization(for: target.name),
                 onCommitAliases: { displayName, roomAliases in
-                    pendingAliasSave = PendingCourseAliasSave(
-                        courseName: target.name,
+                    model.setCourseAliases(
                         displayName: displayName,
-                        roomAliases: roomAliases
+                        roomAliases: roomAliases,
+                        for: target.name
                     )
                 }
             )
             .environmentObject(model)
             .id(target.id)
         }
-    }
-
-    private func commitPendingAliases() {
-        guard let pending = pendingAliasSave else { return }
-        pendingAliasSave = nil
-        model.setCourseAliases(
-            displayName: pending.displayName,
-            roomAliases: pending.roomAliases,
-            for: pending.courseName
-        )
     }
 
     private func courseRow(_ name: String, timetable: Timetable) -> some View {
@@ -2405,6 +2388,7 @@ private struct CourseCustomizationSheet: View {
     @State private var pickerHue: Double = 0
     @State private var pickerSaturation: Double = 0
     @State private var pickerBrightness: Double = 1
+    @State private var didCommitAliases = false
     @FocusState private var focusedField: String?
 
     private let paletteColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
@@ -2549,8 +2533,14 @@ private struct CourseCustomizationSheet: View {
             syncPicker(with: effectiveColor)
         }
         .onDisappear {
-            onCommitAliases(displayName, roomDrafts)
+            commitAliasesIfNeeded()
         }
+    }
+
+    private func commitAliasesIfNeeded() {
+        guard !didCommitAliases else { return }
+        didCommitAliases = true
+        onCommitAliases(displayName, roomDrafts)
     }
 
     private var topBar: some View {
@@ -2569,6 +2559,7 @@ private struct CourseCustomizationSheet: View {
 
             Button {
                 focusedField = nil
+                commitAliasesIfNeeded()
                 dismiss()
             } label: {
                 Text("完成")

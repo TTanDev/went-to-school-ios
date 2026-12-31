@@ -138,6 +138,32 @@ struct Timetable: Codable {
     }
 }
 
+// MARK: - 历史课表
+
+struct HistoryTimetable: Codable, Equatable, Identifiable {
+    let termCode: String
+    let termName: String
+    let xn: String
+    let xq: String
+    let slots: [ClassSlot]
+    let updatedAt: Date
+
+    var id: String { termCode }
+
+    var totalWeeks: Int {
+        let maxWeek = slots.compactMap { $0.weeks.max() }.max() ?? 16
+        return max(maxWeek, 16)
+    }
+
+    var maxPeriod: Int {
+        max(slots.map(\.endPeriod).max() ?? 10, 10)
+    }
+
+    func slots(inWeek week: Int) -> [ClassSlot] {
+        slots.filter { $0.weeks.contains(week) }
+    }
+}
+
 // MARK: - 作息
 
 struct PeriodTime: Codable, Equatable, Hashable {
@@ -336,4 +362,210 @@ func mondayOfWeek(containing date: Date) -> Date {
     let weekday = calendar.component(.weekday, from: day)
     let delta = (weekday + 5) % 7
     return calendar.date(byAdding: .day, value: -delta, to: day) ?? day
+}
+
+// MARK: - 查空教室（公共查询 → 分教室查看空闲周次/节次）
+
+struct EmptyClassroomRow: Equatable {
+    let label: String
+    let occupiedDays: [Bool]
+}
+
+struct EmptyClassroomWeek: Equatable, Identifiable {
+    let week: Int
+    let rows: [EmptyClassroomRow]
+    var id: Int { week }
+}
+
+struct EmptyClassroomRoom: Equatable {
+    let roomName: String
+    let roomType: String
+    let capacity: String
+    let weeks: [EmptyClassroomWeek]
+}
+
+enum EmptyClassroomParseError: LocalizedError {
+    case empty
+    var errorDescription: String? {
+        "未查询到该教室的空闲节次数据"
+    }
+}
+
+enum EmptyClassroomParser {
+    private static func firstMatch(_ pattern: String, in text: String, options: NSRegularExpression.Options = [.caseInsensitive]) -> [String]? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        guard let m = regex.firstMatch(in: text, range: range) else { return nil }
+        return (0..<m.numberOfRanges).map { index in
+            Range(m.range(at: index), in: text).map { String(text[$0]) } ?? ""
+        }
+    }
+
+    private static func clean(_ html: String) -> String {
+        var s = html.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        let entities = ["&ensp;": " ", "&nbsp;": " ", "&emsp;": " ",
+                        "&amp;": "&", "&lt;": "<", "&gt;": ">",
+                        "&quot;": "\"", "&#39;": "'"]
+        for (k, v) in entities { s = s.replacingOccurrences(of: k, with: v) }
+        return s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func isOccupied(_ attrs: String) -> Bool {
+        let normalized = attrs.lowercased().replacingOccurrences(of: " ", with: "")
+        return normalized.contains("background-color:red") || normalized.contains("background:red")
+    }
+
+    static func parse(_ html: String) throws -> EmptyClassroomRoom {
+        guard let trRegex = try? NSRegularExpression(pattern: #"<tr([^>]*)>([\s\S]*?)</tr>"#, options: [.caseInsensitive]),
+              let tdRegex = try? NSRegularExpression(pattern: #"<td([^>]*)>([\s\S]*?)</td>"#, options: [.caseInsensitive]) else {
+            throw EmptyClassroomParseError.empty
+        }
+        let trMatches = trRegex.matches(in: html, range: NSRange(html.startIndex..., in: html))
+        var roomName = ""
+        var roomType = ""
+        var capacity = ""
+        var weeksRows: [Int: [EmptyClassroomRow]] = [:]
+
+        rowLoop: for tr in trMatches {
+            guard let trRange = Range(tr.range(at: 1), in: html),
+                  let innerRange = Range(tr.range(at: 2), in: html) else { continue }
+            let attrs = String(html[trRange])
+            let inner = String(html[innerRange])
+            let cells = tdRegex.matches(in: inner, range: NSRange(inner.startIndex..., in: inner)).compactMap { td -> (String, String)? in
+                guard let a = Range(td.range(at: 1), in: inner),
+                      let c = Range(td.range(at: 2), in: inner) else { return nil }
+                return (String(inner[a]), String(inner[c]))
+            }
+            guard !cells.isEmpty else { continue }
+
+            let isWeekStart = firstMatch(#"id\s*=\s*["']?zc_(\d+)"#, in: attrs)?.last.flatMap { Int($0) }
+            var periodCells: [(String, String)] = []
+            var weekNumber: Int?
+
+            if let week = isWeekStart, cells.count >= 12 {
+                let name = clean(cells[0].1)
+                let type = clean(cells[1].1)
+                let cap = clean(cells[2].1)
+                if roomName.isEmpty {
+                    roomName = name
+                    roomType = type
+                    capacity = cap
+                } else if name != roomName {
+                    if !weeksRows.isEmpty { break rowLoop }
+                    roomName = name
+                    roomType = type
+                    capacity = cap
+                }
+                weekNumber = week
+                periodCells = Array(cells.dropFirst(4))
+            } else {
+                if cells.count < 8 { continue }
+                let firstText = clean(cells[0].1)
+                if firstText == "节次" || firstText.contains("教室名称") || firstText.contains("星期") { continue }
+                periodCells = cells
+            }
+
+            guard periodCells.count >= 8 else { continue }
+            let label = clean(periodCells[0].1)
+            if label.isEmpty || label == "节次" { continue }
+            let dayCells = Array(periodCells.dropFirst().prefix(7))
+            guard dayCells.count == 7 else { continue }
+            let occupiedDays = dayCells.map { isOccupied($0.0) }
+            let week = weekNumber ?? weeksRows.keys.max() ?? 1
+            weeksRows[week, default: []].append(EmptyClassroomRow(label: label, occupiedDays: occupiedDays))
+        }
+
+        guard !roomName.isEmpty, !weeksRows.isEmpty else {
+            throw EmptyClassroomParseError.empty
+        }
+        let weeks = weeksRows.keys.sorted().map { week in
+            EmptyClassroomWeek(week: week, rows: weeksRows[week] ?? [])
+        }.filter { !$0.rows.isEmpty }
+        guard !weeks.isEmpty else { throw EmptyClassroomParseError.empty }
+        return EmptyClassroomRoom(roomName: roomName, roomType: roomType, capacity: capacity, weeks: weeks)
+    }
+}
+
+// MARK: - 空教室名称解析（楼房+房号+[人数][房名]）
+
+struct EmptyClassroomRoomOption: Equatable, Identifiable {
+    let code: String
+    let roomNumber: String
+    let roomName: String
+    let floor: Int
+    var id: String { code }
+}
+
+enum EmptyClassroomRoomNameParser {
+    private static func sortKeys(_ roomNumber: String) -> (primary: Int, secondary: Int) {
+        let leading = roomNumber.prefix { $0.isNumber }
+        let primary = Int(leading) ?? Int(roomNumber.filter(\.isNumber)) ?? Int.max
+        let rest = roomNumber.dropFirst(leading.count)
+        let secondary = Int(rest.filter(\.isNumber)) ?? 0
+        return (primary, secondary)
+    }
+
+    static func parse(options: [JwxtDropOption]) -> [EmptyClassroomRoomOption] {
+        options.map { parse(option: $0) }.sorted { lhs, rhs in
+            if lhs.floor != rhs.floor { return lhs.floor > rhs.floor }
+            let lk = sortKeys(lhs.roomNumber)
+            let rk = sortKeys(rhs.roomNumber)
+            if lk.primary != rk.primary { return lk.primary < rk.primary }
+            if lk.secondary != rk.secondary { return lk.secondary < rk.secondary }
+            return lhs.roomNumber < rhs.roomNumber
+        }
+    }
+
+    private static func parse(option: JwxtDropOption) -> EmptyClassroomRoomOption {
+        let raw = option.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var roomName = ""
+        var stripped = raw
+        if let bracketRegex = try? NSRegularExpression(pattern: #"\[([^\]]*)\]"#) {
+            let matches = bracketRegex.matches(in: raw, range: NSRange(raw.startIndex..., in: raw))
+            let metas = matches.compactMap { m -> String? in
+                guard let r = Range(m.range(at: 1), in: raw) else { return nil }
+                return String(raw[r]).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            roomName = metas.last(where: { !$0.isEmpty && Int($0) == nil }) ?? ""
+            stripped = bracketRegex.stringByReplacingMatches(
+                in: raw,
+                range: NSRange(raw.startIndex..., in: raw),
+                withTemplate: ""
+            ).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        let numPattern = #"([A-Za-z]?\d{1,4}[A-Za-z]?(?:\s*[-—–－]\s*\d{1,3})?)\s*(（[^）]*）|\([^)]*\))?\s*$"#
+        if let regex = try? NSRegularExpression(pattern: numPattern),
+           let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
+           let numberRange = Range(match.range(at: 1), in: stripped) {
+            let normalizedBase = String(stripped[numberRange])
+                .replacingOccurrences(of: #"\s*[-—–－]\s*"#, with: "-", options: .regularExpression)
+            var number = normalizedBase
+            if match.numberOfRanges > 2, let extraRange = Range(match.range(at: 2), in: stripped) {
+                number += String(stripped[extraRange])
+            }
+            let mainDigits = normalizedBase
+                .split(separator: "-", maxSplits: 1)
+                .first
+                .map { String($0).filter(\.isNumber) } ?? ""
+            let floor: Int
+            if mainDigits.count >= 3 {
+                floor = Int(mainDigits.dropLast(2)) ?? 0
+            } else {
+                floor = 0
+            }
+            let name = roomName == number ? "" : roomName
+            return EmptyClassroomRoomOption(code: option.code, roomNumber: number, roomName: name, floor: floor)
+        }
+
+        let suffix = stripped.replacingOccurrences(
+            of: #"^.*(?:楼|馆|院|中心|堂)"#,
+            with: "",
+            options: .regularExpression
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayNumber = suffix.isEmpty ? stripped : suffix
+        let displayName = (roomName.isEmpty || roomName == displayNumber) ? "" : roomName
+        return EmptyClassroomRoomOption(code: option.code, roomNumber: displayNumber, roomName: displayName, floor: 0)
+    }
 }
